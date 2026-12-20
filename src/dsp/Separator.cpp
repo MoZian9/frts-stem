@@ -2,11 +2,32 @@
 #include "demucs/separator.hpp"
 #include <vector>
 
+#if JUCE_WINDOWS
+ #include <windows.h>
+#endif
+
 namespace frts
 {
 namespace
 {
     constexpr int modelRate = 44100;
+
+    // the folder the plugin module itself lives in: that is where the runtime DLL sits
+    juce::File moduleDir()
+    {
+       #if JUCE_WINDOWS
+        HMODULE h = nullptr;
+        if (GetModuleHandleExW (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                                    | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                (LPCWSTR) &moduleDir, &h) != 0)
+        {
+            wchar_t buf[MAX_PATH] = {};
+            if (GetModuleFileNameW (h, buf, MAX_PATH) > 0)
+                return juce::File (juce::String (buf)).getParentDirectory();
+        }
+       #endif
+        return {};
+    }
 }
 
 const char* StemSeparator::stemName (int i)
@@ -33,6 +54,14 @@ juce::String StemSeparator::run (const juce::AudioBuffer<float>& mix,
 
     if (! modelPath.existsAsFile())
         return "model missing";
+
+   #if JUCE_WINDOWS
+    // checked before anything touches the ONNX API, so the failure is a message
+    // in the window, not a module that cannot load
+    const auto dir = moduleDir();
+    if (dir != juce::File() && ! dir.getChildFile ("onnxruntime.dll").existsAsFile())
+        return "runtime missing";
+   #endif
 
     if (sampleRate <= 0.0)
         return "bad sample rate";

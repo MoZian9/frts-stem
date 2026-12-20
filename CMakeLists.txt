@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.0.4 LANGUAGES CXX)
+project(FRTSStem VERSION 1.0.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,7 @@ juce_add_plugin(FRTSStem
     PLUGIN_CODE Fstm
     FORMATS VST3
     PRODUCT_NAME "FRTS Stem"
-    VERSION 1.0.4
+    VERSION 1.0.5
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -63,6 +63,11 @@ if (WIN32)
     set(FRTS_VST3_INNER
         "${CMAKE_BINARY_DIR}/FRTSStem_artefacts/$<CONFIG>/VST3/FRTS Stem.vst3/Contents/x86_64-win")
 
+    # If onnxruntime.dll is ever missing, the plugin must still load and say so,
+    # instead of dying in the loader and being blocked by the host.
+    target_link_options(FRTSStem PRIVATE "/DELAYLOAD:onnxruntime.dll")
+    target_link_libraries(FRTSStem PRIVATE delayimp)
+
     add_custom_command(TARGET FRTSStem POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${FRTS_VST3_INNER}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -81,7 +86,7 @@ target_compile_definitions(FRTSStem PRIVATE
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.0.4")
+    FRTS_VERSION="1.0.5")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets

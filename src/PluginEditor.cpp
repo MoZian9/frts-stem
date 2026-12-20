@@ -348,7 +348,12 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
             g.setColour (t.textMute);
             g.setFont (font (12.0f));
             const auto why = proc.separationError();
-            const auto msg = why.containsIgnoreCase ("model") ? ar (u8"الموديل مش موجود") : ar (u8"الفصل ماقدرش يكمل");
+            auto msg = ar (u8"الفصل ماقدرش يكمل");
+
+            if (why.containsIgnoreCase ("runtime"))
+                msg = ar (u8"ملف التشغيل ناقص، سطّب البلاجن تاني");
+            else if (why.containsIgnoreCase ("model"))
+                msg = ar (u8"الموديل مش موجود");
             g.drawText (msg, r.reduced (pad, 0), juce::Justification::centred, false);
             return;
         }

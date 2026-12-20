@@ -75,6 +75,35 @@ jobs:
           if (!(Test-Path $model)) { throw "the model was not installed to $model" }
           Write-Host "installed: $model ($((Get-Item $model).Length) bytes)"
 
+      - name: Load the installed plugin
+        shell: pwsh
+        run: |
+          $dll = "C:\Program Files\Common Files\VST3\FRTS\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3"
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class Ldr {
+            [DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)]
+            public static extern IntPtr LoadLibraryExW(string p, IntPtr h, uint f);
+            [DllImport("kernel32", SetLastError=true)]
+            public static extern IntPtr GetProcAddress(IntPtr h, string n);
+            [DllImport("kernel32")] public static extern bool FreeLibrary(IntPtr h);
+            [DllImport("kernel32")] public static extern uint GetLastError();
+          }
+          "@
+          $h = [Ldr]::LoadLibraryExW($dll, [IntPtr]::Zero, 0x8)
+          if ($h -eq [IntPtr]::Zero) { throw "LoadLibraryEx failed with error $([Ldr]::GetLastError())" }
+          $init = [Ldr]::GetProcAddress($h, "InitDll")
+          if ($init -eq [IntPtr]::Zero) { throw "no InitDll export" }
+          $gp = [Ldr]::GetProcAddress($h, "GetPluginFactory")
+          if ($gp -eq [IntPtr]::Zero) { throw "no GetPluginFactory export" }
+          $initFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($init, [Func[bool]])
+          if (-not $initFn.Invoke()) { throw "InitDll returned false" }
+          $gpFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($gp, [Func[IntPtr]])
+          $factory = $gpFn.Invoke()
+          if ($factory -eq [IntPtr]::Zero) { throw "GetPluginFactory returned null" }
+          Write-Host "module loaded, InitDll ok, factory at $factory"
+          [Ldr]::FreeLibrary($h) | Out-Null
+
       - name: SHA-256
         shell: pwsh
         run: Get-FileHash -Algorithm SHA256 "installer\Output\FRTS-Stem-Setup.exe" | Format-List
@@ -84,8 +113,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "v1.0.4"
+          $tag = "v1.0.5"
           gh release view $tag 2>$null
-          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "FRTS Stem 1.0.4" --notes "Fix: onnxruntime.dll now ships inside the plugin bundle, so the plugin loads again. Installer is tested on the runner." }
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "FRTS Stem 1.0.5" --notes "onnxruntime.dll ships in the bundle, the module loads even if the runtime is missing, and the runner loads the installed plugin before shipping." }
           Copy-Item "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3" "installer\Output\FRTSStem.vst3"
           gh release upload $tag "installer\Output\FRTS-Stem-Setup.exe" "installer\Output\FRTSStem.vst3" --clobber
