@@ -1,0 +1,376 @@
+#include "PluginEditor.h"
+#include <BinaryData.h>
+
+namespace frts
+{
+namespace
+{
+    constexpr int barH = 40, readH = 62, jobsH = 46, srcH = 53, footH = 26;
+    constexpr int pad = 16;
+
+    juce::String ar (const char* utf8) { return juce::String::fromUTF8 (utf8); }
+
+    juce::Font font (float h, bool bold = false)
+    {
+        return juce::Font (juce::FontOptions ("Segoe UI", h, bold ? juce::Font::bold : juce::Font::plain));
+    }
+
+    juce::Font mono (float h, bool bold = false)
+    {
+        return juce::Font (juce::FontOptions ("Consolas", h, bold ? juce::Font::bold : juce::Font::plain));
+    }
+}
+
+Editor::Editor (Processor& p)
+    : juce::AudioProcessorEditor (&p), proc (p)
+{
+    mark = juce::ImageFileFormat::loadFrom (BinaryData::mark_png, BinaryData::mark_pngSize);
+    setSize (900, 560);
+    setResizable (true, false);
+    setResizeLimits (900, 560, 900, 560);
+    startTimerHz (12);
+}
+
+Theme Editor::theme() const { return useLight() ? Theme::light() : Theme::dark(); }
+
+bool Editor::useLight() const
+{
+    const int choice = proc.themeChoice.load();
+    if (choice == 2) return true;
+    if (choice == 1) return false;
+    return ! juce::Desktop::getInstance().isDarkModeActive();
+}
+
+void Editor::text (juce::Graphics& g, const juce::String& s, juce::Rectangle<int> r,
+                   float h, juce::Colour c, juce::Justification j, bool bold)
+{
+    g.setColour (c);
+    g.setFont (font (h, bold));
+    g.drawText (s, r, j, false);
+}
+
+void Editor::paint (juce::Graphics& g)
+{
+    const auto t = theme();
+    g.fillAll (t.win);
+
+    auto area = getLocalBounds();
+    paintBar (g, area.removeFromTop (barH));
+    paintReadouts (g, area.removeFromTop (readH));
+    paintJobs (g, area.removeFromTop (jobsH));
+    paintSource (g, area.removeFromTop (srcH));
+    auto foot = area.removeFromBottom (footH);
+    paintStems (g, area);
+    paintFooter (g, foot);
+
+    g.setColour (t.border);
+    g.drawRect (getLocalBounds(), 1);
+}
+
+void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+    g.setColour (t.hair);
+    g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1);
+
+    // the accent rule sits under the mark, at the start edge
+    const int markH = 24;
+    if (mark.isValid())
+    {
+        auto m = juce::Rectangle<float> ((float) (r.getRight() - pad - 22), (float) (r.getY() + 8), 0.0f, (float) markH);
+        m.setWidth (markH * (float) mark.getWidth() / (float) mark.getHeight());
+        m.setX ((float) (r.getRight() - pad) - m.getWidth());
+        g.drawImage (mark, m);
+        g.setColour (t.accent);
+        g.fillRect (juce::Rectangle<float> (m.getX(), (float) r.getBottom() - 2.0f, m.getWidth(), 2.0f));
+    }
+
+    // theme selector: follow / dark / light
+    const int cellW = 26, cellH = 22;
+    int x = r.getX() + pad;
+    for (int i = 0; i < 3; ++i)
+    {
+        themeArea[i] = juce::Rectangle<int> (x + i * cellW, r.getY() + (barH - cellH) / 2, cellW, cellH);
+        const bool on = proc.themeChoice.load() == i;
+        g.setColour (on ? t.tabOn : t.panel);
+        g.fillRoundedRectangle (themeArea[i].toFloat(), 5.0f);
+        g.setColour (on ? t.border : t.hair);
+        g.drawRoundedRectangle (themeArea[i].toFloat().reduced (0.5f), 5.0f, 1.0f);
+    }
+    // glyphs: A (auto) / moon / sun drawn as simple shapes
+    for (int i = 0; i < 3; ++i)
+    {
+        auto c = themeArea[i].toFloat().getCentre();
+        const auto col = proc.themeChoice.load() == i ? t.text : t.textDim;
+        g.setColour (col);
+        if (i == 0)
+        {
+            text (g, ar (u8"تلقائي"), themeArea[i].expanded (0), 8.0f, col, juce::Justification::centred);
+        }
+        else if (i == 1)
+        {
+            juce::Path p;
+            p.addCentredArc (c.x, c.y, 6.0f, 6.0f, 0.0f, 0.6f, 5.4f, true);
+            g.strokePath (p, juce::PathStrokeType (1.6f));
+        }
+        else
+        {
+            g.fillEllipse (c.x - 3.5f, c.y - 3.5f, 7.0f, 7.0f);
+            g.drawEllipse (c.x - 6.5f, c.y - 6.5f, 13.0f, 13.0f, 1.2f);
+        }
+    }
+}
+
+void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+    g.setColour (t.hair);
+    g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1);
+
+    const auto a = proc.getAnalysis();
+    const int colW = r.getWidth() / 3;
+
+    struct Item { const char* label; juce::String value; juce::String unit; juce::String sub; };
+    juce::String bpmText = proc.isAnalysing() ? ar (u8"—") : juce::String (a.bpm, 1);
+    if (a.bpm <= 0.0 && ! proc.isAnalysing()) bpmText = ar (u8"—");
+
+    juce::String keyText = ar (u8"—");
+    if (a.valid)
+        keyText = juce::String (keyName (a.keyIndex, a.minor)) + (a.minor ? ar (u8" min") : ar (u8" maj"));
+
+    juce::String dur = ar (u8"—");
+    if (proc.hasAudio())
+    {
+        const int s = (int) (proc.loadedSeconds() + 0.5);
+        dur = juce::String (s / 60) + ":" + juce::String (s % 60).paddedLeft ('0', 2);
+    }
+
+    const Item items[3] = {
+        { u8"السرعة", bpmText, "BPM", a.valid ? (ar (u8"ثقة ") + juce::String ((int) (a.tempoConfidence * 100)) + "%") : juce::String() },
+        { u8"المقام", keyText, a.valid ? juce::String (a.minor ? 11 : 8) + "A" : juce::String(), a.valid ? (ar (u8"ثقة ") + juce::String ((int) (a.keyConfidence * 100)) + "%") : juce::String() },
+        { u8"المدة", dur, proc.hasAudio() ? juce::String (proc.loadedSeconds() > 0 ? "44.1 kHz" : "") : juce::String(), proc.hasAudio() ? proc.loadedMeta() : juce::String() }
+    };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        auto c = r.withTrimmedLeft (i * colW).withWidth (colW).reduced (pad, 0);
+        if (i > 0)
+        {
+            g.setColour (t.hair);
+            g.fillRect (c.getX() - pad, r.getY() + 10, 1, r.getHeight() - 20);
+        }
+        auto inner = c.withTrimmedTop (8).withTrimmedBottom (8);
+        text (g, ar (items[i].label), inner.removeFromTop (12), 8.5f, t.textMute, juce::Justification::centredRight, true);
+
+        auto valueRow = inner.removeFromTop (26);
+        auto unitArea = valueRow.removeFromLeft (46);
+        text (g, items[i].value, valueRow, 23.0f, t.text, juce::Justification::centredRight, true);
+        if (items[i].unit.isNotEmpty())
+            text (g, items[i].unit, unitArea, 8.5f, t.textDim, juce::Justification::centredLeft, true);
+        if (items[i].sub.isNotEmpty())
+            text (g, items[i].sub, inner.removeFromTop (12), 8.0f, t.textMute, juce::Justification::centredRight);
+    }
+}
+
+void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+    auto row = r.reduced (pad, 0).withTrimmedTop (9).withHeight (26);
+
+    text (g, ar (u8"الشغل"), row.removeFromRight (44), 8.5f, t.textMute, juce::Justification::centredRight, true);
+
+    const int tabW = 74;
+    int x = row.getRight() - 4;
+    for (int i = 2; i >= 0; --i)
+    {
+        tabArea[i] = juce::Rectangle<int> (x - tabW, row.getY(), tabW, row.getHeight());
+        x -= tabW;
+    }
+
+    auto seg = juce::Rectangle<int> (tabArea[0].getX(), row.getY(), tabW * 3 + 8, row.getHeight());
+    g.setColour (t.panel);
+    g.fillRoundedRectangle (seg.toFloat(), 7.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (seg.toFloat().reduced (0.5f), 7.0f, 1.0f);
+
+    const char* labels[3] = { u8"الاتنين", u8"ستيمات", u8"سرعة ومقام" };
+    for (int i = 0; i < 3; ++i)
+    {
+        const bool on = proc.activeTab.load() == i;
+        if (on)
+        {
+            g.setColour (t.tabOn);
+            g.fillRoundedRectangle (tabArea[i].toFloat(), 6.0f);
+            g.setColour (t.accent);
+            g.fillRect (juce::Rectangle<float> ((float) tabArea[i].getX() + 8.0f, (float) tabArea[i].getBottom() - 3.0f,
+                                                (float) tabArea[i].getWidth() - 16.0f, 2.0f));
+        }
+        text (g, ar (labels[i]), tabArea[i], 10.5f, on ? t.text : t.textDim, juce::Justification::centred, on);
+    }
+}
+
+void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+    auto row = r.reduced (pad, 0).withTrimmedTop (9).withHeight (44);
+
+    recArea = row.removeFromLeft (140);
+    row.removeFromLeft (9);
+    dropArea = row.removeFromRight (224);
+
+    fileArea = row.withTrimmedRight (9);
+
+    // drop zone
+    juce::Path p;
+    p.addRoundedRectangle (dropArea.toFloat(), 9.0f);
+    g.setColour (t.panel);
+    g.fillPath (p);
+    juce::PathStrokeType stroke (1.0f);
+    juce::Path dashed;
+    stroke.createDashedStroke (dashed, p, nullptr, 5.0f, 4.0f);
+    g.setColour (t.dropBorder);
+    g.fillPath (dashed);
+    text (g, ar (u8"اسحب البيت هنا"), dropArea.withTrimmedRight (34), 11.0f, t.text, juce::Justification::centredRight, true);
+    text (g, "WAV · MP3 · FLAC · AIFF", dropArea.withTrimmedRight (34).withTrimmedTop (14), 7.5f, t.textMute, juce::Justification::centredRight);
+
+    // file chip
+    g.setColour (t.panelAlt);
+    g.fillRoundedRectangle (fileArea.toFloat(), 9.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
+    if (proc.hasAudio())
+    {
+        text (g, proc.loadedName(), fileArea.reduced (11, 0).withTrimmedTop (8).withHeight (14), 11.0f, t.text, juce::Justification::centredRight, true);
+        text (g, proc.loadedMeta(), fileArea.reduced (11, 0).withTrimmedTop (24).withHeight (12), 9.0f, t.textMute, juce::Justification::centredRight);
+    }
+
+    // record button
+    g.setColour (t.panelAlt);
+    g.fillRoundedRectangle (recArea.toFloat(), 9.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (recArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
+    g.setColour (t.accent);
+    g.fillEllipse ((float) recArea.getX() + 22.0f, (float) recArea.getCentreY() - 3.5f, 7.0f, 7.0f);
+    text (g, ar (u8"سجّل من البرنامج"), recArea.withTrimmedLeft (34), 11.5f, t.text, juce::Justification::centred, true);
+}
+
+void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+    auto area = r.reduced (pad, 0);
+
+    auto head = area.removeFromTop (22);
+    text (g, ar (u8"الستيمات"), head.removeFromRight (54), 10.5f, t.text, juce::Justification::centredRight, true);
+
+    const char* names[4] = { u8"فوكال", u8"درامز", u8"باس", u8"غيرها" };
+    const int rowH = juce::jmin (66, area.getHeight() / 5);
+
+    for (int i = 0; i < 4; ++i)
+    {
+        auto row = area.removeFromTop (rowH);
+        g.setColour (t.hair);
+        g.fillRect (row.getX(), row.getY(), row.getWidth(), 1);
+
+        auto inner = row.reduced (0, 6);
+        auto nameArea = inner.removeFromRight (56);
+        auto handle = inner.removeFromLeft (112);
+
+        g.setColour (t.wave[i]);
+        g.fillRoundedRectangle ((float) row.getRight() - 1.0f, (float) row.getCentreY() - 12.0f, 3.0f, 24.0f, 2.0f);
+
+        text (g, ar (names[i]), nameArea, 12.0f, t.text, juce::Justification::centredRight, true);
+
+        // play
+        auto play = inner.removeFromLeft (26).withSizeKeepingCentre (26, 26);
+        g.setColour (t.hair);
+        g.drawEllipse (play.toFloat().reduced (0.5f), 1.0f);
+        juce::Path tri;
+        tri.addTriangle ((float) play.getCentreX() - 3.0f, (float) play.getCentreY() - 4.5f,
+                         (float) play.getCentreX() - 3.0f, (float) play.getCentreY() + 4.5f,
+                         (float) play.getCentreX() + 4.5f, (float) play.getCentreY());
+        g.setColour (t.textDim);
+        g.fillPath (tri);
+        inner.removeFromLeft (10);
+
+        // mono / stereo
+        auto ms = inner.removeFromLeft (58).withSizeKeepingCentre (58, 18);
+        g.setColour (t.panel);
+        g.fillRoundedRectangle (ms.toFloat(), 4.0f);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (ms.toFloat().reduced (0.5f), 4.0f, 1.0f);
+        const bool mono = (i == 0 || i == 2);
+        auto msL = ms.removeFromLeft (29);
+        text (g, "MONO", msL, 7.0f, mono ? t.text : t.textMute, juce::Justification::centred, true);
+        text (g, "STEREO", ms, 7.0f, mono ? t.textMute : t.text, juce::Justification::centred, true);
+        inner.removeFromLeft (10);
+
+        // duration
+        text (g, ar (u8"—"), inner.removeFromLeft (34), 9.0f, t.textMute, juce::Justification::centredRight);
+
+        // waveform placeholder (flat until the separator exists)
+        auto wave = inner.withTrimmedLeft (12).withTrimmedRight (12);
+        g.setColour (t.hair);
+        g.fillRect (wave.getX(), wave.getCentreY(), wave.getWidth(), 1);
+
+        // drag handle
+        handle = handle.withSizeKeepingCentre (handle.getWidth(), 32);
+        handleArea[i] = handle;
+        g.setGradientFill (juce::ColourGradient (t.handleTop, (float) handle.getX(), (float) handle.getY(),
+                                                 t.handleBot, (float) handle.getX(), (float) handle.getBottom(), false));
+        g.fillRoundedRectangle (handle.toFloat(), 8.0f);
+        g.setColour (t.handleBorder);
+        g.drawRoundedRectangle (handle.toFloat().reduced (0.5f), 8.0f, 1.0f);
+
+        // grip
+        g.setColour (t.textMute);
+        for (int gy = 0; gy < 3; ++gy)
+            for (int gx = 0; gx < 2; ++gx)
+                g.fillEllipse ((float) handle.getRight() - 20.0f + (float) gx * 4.0f,
+                               (float) handle.getCentreY() - 5.0f + (float) gy * 4.0f, 2.0f, 2.0f);
+
+        text (g, ar (u8"اسحب للبرنامج"), handle.withTrimmedRight (24), 10.0f, t.text, juce::Justification::centred, true);
+    }
+}
+
+void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+    g.setColour (t.hair);
+    g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
+    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"), r.reduced (pad, 0), 8.5f, t.textMute, juce::Justification::centredLeft);
+    text (g, "v" + juce::String (Processor::version) + " · VST3 · FRTS Audio Labs", r.reduced (pad, 0), 8.5f, t.textMute, juce::Justification::centredRight);
+}
+
+void Editor::resized() {}
+
+void Editor::mouseDown (const juce::MouseEvent& e)
+{
+    const auto p = e.getPosition();
+    for (int i = 0; i < 3; ++i)
+        if (themeArea[i].contains (p)) { proc.themeChoice = i; repaint(); return; }
+    for (int i = 0; i < 3; ++i)
+        if (tabArea[i].contains (p)) { proc.activeTab = i; repaint(); return; }
+}
+
+bool Editor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (auto& f : files)
+        if (f.endsWithIgnoreCase (".wav") || f.endsWithIgnoreCase (".mp3")
+            || f.endsWithIgnoreCase (".flac") || f.endsWithIgnoreCase (".aiff")
+            || f.endsWithIgnoreCase (".aif"))
+            return true;
+    return false;
+}
+
+void Editor::filesDropped (const juce::StringArray& files, int, int)
+{
+    if (files.isEmpty()) return;
+    proc.loadFile (juce::File (files[0]));
+    repaint();
+}
+
+void Editor::timerCallback()
+{
+    if (proc.isAnalysing()) repaint();
+}
+}
