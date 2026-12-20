@@ -61,7 +61,7 @@ public:
     std::atomic<int> themeChoice { 0 };
     std::atomic<int> activeTab { 0 };
 
-    static constexpr const char* version = "1.0.1";
+    static constexpr const char* version = "1.0.2";
 
 private:
     void analyseAsync();
