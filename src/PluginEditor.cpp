@@ -243,10 +243,33 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillRoundedRectangle (fileArea.toFloat(), 9.0f);
     g.setColour (t.hair);
     g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
+    playArea = fileArea.removeFromLeft (40);
     if (proc.hasAudio())
     {
-        text (g, proc.loadedName(), fileArea.reduced (11, 0).withTrimmedTop (8).withHeight (14), 11.0f, t.text, juce::Justification::centredRight, true);
-        text (g, proc.loadedMeta(), fileArea.reduced (11, 0).withTrimmedTop (24).withHeight (12), 9.0f, t.textMute, juce::Justification::centredRight);
+        auto btn = playArea.withSizeKeepingCentre (26, 26);
+        g.setColour (t.panel);
+        g.fillEllipse (btn.toFloat());
+        g.setColour (proc.isPlaying() ? t.accent : t.hair);
+        g.drawEllipse (btn.toFloat().reduced (0.5f), 1.0f);
+
+        if (proc.isPlaying())
+        {
+            g.setColour (t.accent);
+            g.fillRect ((float) btn.getCentreX() - 4.0f, (float) btn.getCentreY() - 4.5f, 2.5f, 9.0f);
+            g.fillRect ((float) btn.getCentreX() + 1.5f, (float) btn.getCentreY() - 4.5f, 2.5f, 9.0f);
+        }
+        else
+        {
+            juce::Path tri;
+            tri.addTriangle ((float) btn.getCentreX() - 2.5f, (float) btn.getCentreY() - 4.5f,
+                             (float) btn.getCentreX() - 2.5f, (float) btn.getCentreY() + 4.5f,
+                             (float) btn.getCentreX() + 5.0f, (float) btn.getCentreY());
+            g.setColour (t.text);
+            g.fillPath (tri);
+        }
+
+        text (g, proc.loadedName(), fileArea.reduced (6, 0).withTrimmedTop (8).withHeight (14), 11.0f, t.text, juce::Justification::centredRight, true);
+        text (g, proc.loadedMeta(), fileArea.reduced (6, 0).withTrimmedTop (24).withHeight (12), 9.0f, t.textMute, juce::Justification::centredRight);
     }
 
     // record button
@@ -283,7 +306,8 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         g.setColour (t.wave[i]);
         g.fillRoundedRectangle ((float) row.getRight() - 1.0f, (float) row.getCentreY() - 12.0f, 3.0f, 24.0f, 2.0f);
 
-        text (g, ar (names[i]), nameArea, 12.0f, t.text, juce::Justification::centredRight, true);
+        // nothing is separated yet, so the row is drawn in the muted tone
+        text (g, ar (names[i]), nameArea, 12.0f, t.textMute, juce::Justification::centredRight, true);
 
         // play
         auto play = inner.removeFromLeft (26).withSizeKeepingCentre (26, 26);
@@ -312,16 +336,34 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         // duration
         text (g, ar (u8"—"), inner.removeFromLeft (34), 9.0f, t.textMute, juce::Justification::centredRight);
 
-        // waveform placeholder (flat until the separator exists)
+        // the loaded beat drawn in every row until the separator exists;
+        // the rows are dimmed on purpose, the controls are not live yet
         auto wave = inner.withTrimmedLeft (12).withTrimmedRight (12);
         g.setColour (t.hair);
         g.fillRect (wave.getX(), wave.getCentreY(), wave.getWidth(), 1);
 
+        const auto& pk = proc.getPeaks();
+        if (! pk.empty() && wave.getWidth() > 4)
+        {
+            const float mid  = (float) wave.getCentreY();
+            const float half = (float) wave.getHeight() * 0.42f;
+            const int   cols = wave.getWidth();
+            g.setColour (t.textMute.withAlpha (0.55f));
+
+            for (int c = 0; c < cols; ++c)
+            {
+                const auto idx = (size_t) juce::jlimit (0, (int) pk.size() - 1,
+                                                        (int) ((float) c / (float) cols * (float) pk.size()));
+                const float hgt = juce::jmax (1.0f, pk[idx] * half);
+                g.fillRect ((float) (wave.getX() + c), mid - hgt, 1.0f, hgt * 2.0f);
+            }
+        }
+
         // drag handle
         handle = handle.withSizeKeepingCentre (handle.getWidth(), 32);
         handleArea[i] = handle;
-        g.setGradientFill (juce::ColourGradient (t.handleTop, (float) handle.getX(), (float) handle.getY(),
-                                                 t.handleBot, (float) handle.getX(), (float) handle.getBottom(), false));
+        g.setGradientFill (juce::ColourGradient (t.handleTop.withMultipliedAlpha (0.55f), (float) handle.getX(), (float) handle.getY(),
+                                                 t.handleBot.withMultipliedAlpha (0.55f), (float) handle.getX(), (float) handle.getBottom(), false));
         g.fillRoundedRectangle (handle.toFloat(), 8.0f);
         g.setColour (t.handleBorder);
         g.drawRoundedRectangle (handle.toFloat().reduced (0.5f), 8.0f, 1.0f);
@@ -333,7 +375,7 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
                 g.fillEllipse ((float) handle.getRight() - 20.0f + (float) gx * 4.0f,
                                (float) handle.getCentreY() - 5.0f + (float) gy * 4.0f, 2.0f, 2.0f);
 
-        text (g, ar (u8"اسحب للبرنامج"), handle.withTrimmedRight (24), 10.0f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"اسحب للبرنامج"), handle.withTrimmedRight (24), 10.0f, t.textMute, juce::Justification::centred, true);
     }
 }
 
@@ -355,6 +397,24 @@ void Editor::mouseDown (const juce::MouseEvent& e)
         if (themeArea[i].contains (p)) { proc.themeChoice = i; repaint(); return; }
     for (int i = 0; i < 3; ++i)
         if (tabArea[i].contains (p)) { proc.activeTab = i; repaint(); return; }
+
+    if (playArea.contains (p)) { proc.togglePlay(); repaint(); return; }
+    if (fileArea.contains (p)) { openChooser(); return; }
+}
+
+void Editor::openChooser()
+{
+    chooser.launchAsync (juce::FileBrowserComponent::openMode
+                             | juce::FileBrowserComponent::canSelectFiles,
+                         [this] (const juce::FileChooser& fc)
+                         {
+                             const auto f = fc.getResult();
+                             if (f.existsAsFile())
+                             {
+                                 proc.loadFile (f);
+                                 repaint();
+                             }
+                         });
 }
 
 bool Editor::isInterestedInFileDrag (const juce::StringArray& files)
@@ -376,6 +436,6 @@ void Editor::filesDropped (const juce::StringArray& files, int, int)
 
 void Editor::timerCallback()
 {
-    if (proc.isAnalysing()) repaint();
+    if (proc.isAnalysing() || proc.isPlaying()) repaint();
 }
 }

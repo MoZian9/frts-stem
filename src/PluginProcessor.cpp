@@ -32,12 +32,62 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
-    // milestone 1: the plugin does not process audio yet; it passes the host's audio through untouched
+
+    if (! playing.load())
+        return;
+
+    const int total = audio.getNumSamples();
+    int pos = (int) playPos.load();
+
+    if (total <= 0 || pos >= total)
+    {
+        playing = false;
+        return;
+    }
+
+    const int todo = juce::jmin (buffer.getNumSamples(), total - pos);
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    {
+        const int srcCh = juce::jmin (ch, audio.getNumChannels() - 1);
+        if (srcCh >= 0)
+            buffer.copyFrom (ch, 0, audio, srcCh, pos, todo);
+    }
+
+    pos += todo;
+    playPos = pos;
+
+    if (pos >= total)
+        playing = false;
+}
+
+void Processor::togglePlay()
+{
+    if (! hasAudio())
+        return;
+
+    if (playing.load())
+    {
+        playing = false;
+        return;
+    }
+
+    playPos = 0;
+    playing = true;
+}
+
+double Processor::playPosition() const
+{
+    if (audioRate <= 0.0 || audio.getNumSamples() <= 0)
+        return 0.0;
+    return (double) playPos.load() / audioRate;
 }
 
 void Processor::loadFile (const juce::File& file)
 {
     if (! file.existsAsFile()) return;
+
+    playing = false;
+    playPos = 0;
 
     if (auto* reader = formats.createReaderFor (file))
     {
@@ -49,6 +99,23 @@ void Processor::loadFile (const juce::File& file)
         audioRate = r->sampleRate;
         fileName = file.getFileName();
         analysis = Analysis();
+
+        peaks.assign (256, 0.0f);
+        if (len > 0)
+        {
+            const int per = juce::jmax (1, len / (int) peaks.size());
+            for (size_t b = 0; b < peaks.size(); ++b)
+            {
+                const int start = (int) b * per;
+                const int n = juce::jmin (len, start + per) - start;
+                if (n <= 0) break;
+                float m = 0.0f;
+                for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+                    m = juce::jmax (m, audio.getMagnitude (ch, start, n));
+                peaks[b] = m;
+            }
+        }
+
         analyseAsync();
     }
 }

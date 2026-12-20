@@ -37,6 +37,11 @@ target_sources(FRTSStem PRIVATE
 
 target_include_directories(FRTSStem PRIVATE src)
 
+if (MSVC)
+    # the whole UI is Arabic: source and execution charset must both be UTF-8
+    target_compile_options(FRTSStem PRIVATE /utf-8)
+endif()
+
 target_compile_definitions(FRTSStem PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

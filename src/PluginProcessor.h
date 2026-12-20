@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "dsp/TempoKey.h"
 #include <atomic>
+#include <vector>
 #include <thread>
 
 namespace frts
@@ -43,6 +44,13 @@ public:
     double loadedSeconds() const;
     bool   hasAudio() const { return audio.getNumSamples() > 0; }
 
+    // preview playback of the loaded file through the plugin output
+    void togglePlay();
+    bool   isPlaying() const { return playing.load(); }
+    double playPosition() const;
+
+    const std::vector<float>& getPeaks() const { return peaks; }
+
     Analysis getAnalysis() const { return analysis; }
     bool     isAnalysing() const { return analysing.load(); }
 
@@ -59,6 +67,10 @@ private:
     juce::AudioBuffer<float> audio;
     double audioRate = 44100.0;
     juce::String fileName;
+
+    std::vector<float> peaks;
+    std::atomic<bool> playing { false };
+    std::atomic<juce::int64> playPos { 0 };
 
     Analysis analysis;
     std::atomic<bool> analysing { false };

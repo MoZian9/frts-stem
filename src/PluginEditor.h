@@ -39,7 +39,12 @@ private:
     Processor& proc;
     juce::Image mark;
 
-    juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, handleArea[4];
+    void openChooser();
+
+    juce::FileChooser chooser { juce::String::fromUTF8 (u8"\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0644\u0641 \u0635\u0648\u062a\u064a"),
+                                juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
+
+    juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea, handleArea[4];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };
