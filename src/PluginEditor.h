@@ -16,6 +16,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
@@ -46,6 +48,7 @@ private:
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
 
     juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea, pickButton, handleArea[4];
+    int hoverTheme = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };
