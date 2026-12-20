@@ -227,7 +227,8 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillPath (p);
     juce::PathStrokeType stroke (1.0f);
     juce::Path dashed;
-    stroke.createDashedStroke (dashed, p, nullptr, 5.0f, 4.0f);
+    const float dashPattern[] = { 4.0f, 3.0f };
+    stroke.createDashedStroke (dashed, p, dashPattern, 2, juce::AffineTransform(), 1.0f);
     g.setColour (t.dropBorder);
     g.fillPath (dashed);
     text (g, ar (u8"اسحب البيت هنا"), dropArea.withTrimmedRight (34), 11.0f, t.text, juce::Justification::centredRight, true);
