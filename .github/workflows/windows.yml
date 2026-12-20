@@ -34,6 +34,14 @@ jobs:
         shell: pwsh
         run: Get-ChildItem -Recurse build/FRTSStem_artefacts | Select-Object FullName, Length | Format-Table -AutoSize
 
+      - name: Fetch the model
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path installer\model | Out-Null
+          Invoke-WebRequest -Uri "https://huggingface.co/HRSadeghi/demucs-onnx/resolve/main/htdemucs_int8.onnx" -OutFile "installer\model\htdemucs_int8.onnx"
+          Invoke-WebRequest -Uri "https://huggingface.co/HRSadeghi/demucs-onnx/resolve/main/htdemucs_int8.json" -OutFile "installer\model\htdemucs_int8.json"
+          Get-ChildItem installer\model | Select-Object Name, Length
+
       - name: Build installer
         shell: pwsh
         run: |

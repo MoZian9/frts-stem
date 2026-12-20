@@ -24,6 +24,10 @@ UninstallDisplayName={#AppName}
 [Files]
 Source: "..\build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\*"; DestDir: "{commoncf}\VST3\FRTS\FRTS Stem.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Files]
+Source: "model\htdemucs_int8.onnx"; DestDir: "{commonappdata}\FRTS Stem\models"; Flags: ignoreversion
+Source: "model\htdemucs_int8.json"; DestDir: "{commonappdata}\FRTS Stem\models"; Flags: ignoreversion
+
 [Dirs]
 Name: "{commonappdata}\FRTS Stem\models"; Permissions: users-modify
 Name: "{commonappdata}\FRTS Stem\updates"; Permissions: users-modify
