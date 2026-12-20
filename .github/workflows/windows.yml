@@ -89,6 +89,8 @@ jobs:
             [DllImport("kernel32")] public static extern bool FreeLibrary(IntPtr h);
             [DllImport("kernel32")] public static extern uint GetLastError();
           }
+          public delegate bool InitDllFn();
+          public delegate IntPtr GetFactoryFn();
           "@
           $h = [Ldr]::LoadLibraryExW($dll, [IntPtr]::Zero, 0x8)
           if ($h -eq [IntPtr]::Zero) { throw "LoadLibraryEx failed with error $([Ldr]::GetLastError())" }
@@ -96,9 +98,9 @@ jobs:
           if ($init -eq [IntPtr]::Zero) { throw "no InitDll export" }
           $gp = [Ldr]::GetProcAddress($h, "GetPluginFactory")
           if ($gp -eq [IntPtr]::Zero) { throw "no GetPluginFactory export" }
-          $initFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($init, [Func[bool]])
+          $initFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($init, [InitDllFn])
           if (-not $initFn.Invoke()) { throw "InitDll returned false" }
-          $gpFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($gp, [Func[IntPtr]])
+          $gpFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($gp, [GetFactoryFn])
           $factory = $gpFn.Invoke()
           if ($factory -eq [IntPtr]::Zero) { throw "GetPluginFactory returned null" }
           Write-Host "module loaded, InitDll ok, factory at $factory"
