@@ -2,6 +2,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "dsp/TempoKey.h"
+#include "dsp/Separator.h"
+#include <array>
 #include <atomic>
 #include <vector>
 #include <thread>
@@ -44,8 +46,20 @@ public:
     double loadedSeconds() const;
     bool   hasAudio() const { return audio.getNumSamples() > 0; }
 
-    // no separator in this build: the four rows are drawn only when this is true
-    bool   hasStems() const { return false; }
+    // separation state: the four rows are drawn only when this says ready
+    enum StemState { noStems = 0, separatingStems = 1, stemsReady = 2, stemsFailed = 3 };
+
+    int   stemsState() const { return stemState.load(); }
+    float separationProgress() const { return stemProgress.load(); }
+    bool  hasStems() const { return stemState.load() == stemsReady; }
+
+    const juce::AudioBuffer<float>& stemBuffer (int i) const { return stems[(size_t) juce::jlimit (0, 3, i)]; }
+    const std::vector<float>& stemPeaks (int i) const { return stemPk[(size_t) juce::jlimit (0, 3, i)]; }
+    juce::String separationError() const;
+
+    void startSeparation();
+    void cancelSeparation();
+    juce::File modelFile() const;
 
     // preview playback of the loaded file through the plugin output
     void togglePlay();
@@ -72,6 +86,14 @@ private:
     juce::String fileName;
 
     std::vector<float> peaks;
+
+    std::array<juce::AudioBuffer<float>, StemSeparator::numStems> stems;
+    std::array<std::vector<float>, StemSeparator::numStems> stemPk;
+    std::atomic<int> stemState { noStems };
+    std::atomic<float> stemProgress { 0.0f };
+    std::atomic<bool> stemCancel { false };
+    std::unique_ptr<std::thread> sepWorker;
+    juce::String stemError;
     std::atomic<bool> playing { false };
     std::atomic<juce::int64> playPos { 0 };
 

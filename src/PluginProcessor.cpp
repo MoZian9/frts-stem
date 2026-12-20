@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <juce_core/juce_core.h>
 
 namespace frts
 {
@@ -13,8 +14,101 @@ Processor::Processor()
 
 Processor::~Processor()
 {
+    cancelSeparation();
+
     if (worker && worker->joinable())
         worker->join();
+
+    if (sepWorker && sepWorker->joinable())
+        sepWorker->join();
+}
+
+juce::File Processor::modelFile() const
+{
+    return juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
+             .getChildFile ("FRTS Stem")
+             .getChildFile ("models")
+             .getChildFile ("htdemucs_int8.onnx");
+}
+
+juce::String Processor::separationError() const
+{
+    return stemError;
+}
+
+void Processor::cancelSeparation()
+{
+    stemCancel = true;
+
+    if (sepWorker && sepWorker->joinable())
+        sepWorker->join();
+
+    sepWorker.reset();
+    stemCancel = false;
+
+    if (stemState.load() == separatingStems)
+        stemState = noStems;
+}
+
+void Processor::startSeparation()
+{
+    if (! hasAudio())
+        return;
+
+    cancelSeparation();
+
+    stemError = {};
+    stemProgress = 0.0f;
+    stemState = separatingStems;
+
+    juce::AudioBuffer<float> mixCopy;
+    mixCopy.makeCopyOf (audio);
+    const double rate = audioRate;
+
+    sepWorker = std::make_unique<std::thread> ([this, mixCopy, rate]() mutable
+    {
+        std::array<juce::AudioBuffer<float>, StemSeparator::numStems> out;
+
+        const auto err = StemSeparator::run (mixCopy, rate, modelFile(),
+                                             [this] (float p) { stemProgress = p; },
+                                             stemCancel, out);
+
+        if (stemCancel.load())
+        {
+            stemState = noStems;
+            return;
+        }
+
+        if (err.isNotEmpty())
+        {
+            stemError = err;
+            stemState = stemsFailed;
+            return;
+        }
+
+        // peaks for the drawing, then hand the stems over
+        for (int s = 0; s < StemSeparator::numStems; ++s)
+        {
+            auto& pk = stemPk[(size_t) s];
+            pk.assign (256, 0.0f);
+            const int len = out[(size_t) s].getNumSamples();
+            const int per = juce::jmax (1, len / (int) pk.size());
+
+            for (size_t b = 0; b < pk.size(); ++b)
+            {
+                const int start = (int) b * per;
+                const int n = juce::jmin (len, start + per) - start;
+                if (n <= 0) break;
+                float m = 0.0f;
+                for (int ch = 0; ch < out[(size_t) s].getNumChannels(); ++ch)
+                    m = juce::jmax (m, out[(size_t) s].getMagnitude (ch, start, n));
+                pk[b] = m;
+            }
+        }
+
+        stems = std::move (out);
+        stemState = stemsReady;
+    });
 }
 
 void Processor::prepareToPlay (double, int) {}
@@ -88,6 +182,10 @@ void Processor::loadFile (const juce::File& file)
 
     playing = false;
     playPos = 0;
+    cancelSeparation();
+    stemState = noStems;
+    stemProgress = 0.0f;
+    stemError = {};
 
     if (auto* reader = formats.createReaderFor (file))
     {

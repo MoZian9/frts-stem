@@ -30,12 +30,36 @@ juce_add_plugin(FRTSStem
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Fx)
 
+# ---- ONNX Runtime, for the separation engine --------------------------------
+set(FRTS_ORT_VERSION "1.20.1")
+if (WIN32)
+    set(FRTS_ORT_DIR "${CMAKE_BINARY_DIR}/onnxruntime")
+    if (NOT EXISTS "${FRTS_ORT_DIR}/include/onnxruntime_cxx_api.h")
+        message(STATUS "downloading ONNX Runtime ${FRTS_ORT_VERSION}")
+        file(DOWNLOAD
+            "https://github.com/microsoft/onnxruntime/releases/download/v${FRTS_ORT_VERSION}/onnxruntime-win-x64-${FRTS_ORT_VERSION}.zip"
+            "${CMAKE_BINARY_DIR}/ort.zip" SHOW_PROGRESS)
+        file(ARCHIVE_EXTRACT INPUT "${CMAKE_BINARY_DIR}/ort.zip" DESTINATION "${CMAKE_BINARY_DIR}/ortx")
+        file(RENAME "${CMAKE_BINARY_DIR}/ortx/onnxruntime-win-x64-${FRTS_ORT_VERSION}" "${FRTS_ORT_DIR}")
+    endif()
+endif()
+
 target_sources(FRTSStem PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    src/dsp/TempoKey.cpp)
+    src/dsp/TempoKey.cpp
+    src/dsp/Separator.cpp)
 
-target_include_directories(FRTSStem PRIVATE src)
+target_include_directories(FRTSStem PRIVATE src third_party/demucs/include)
+
+if (WIN32)
+    target_include_directories(FRTSStem PRIVATE "${FRTS_ORT_DIR}/include")
+    target_link_libraries(FRTSStem PRIVATE "${FRTS_ORT_DIR}/lib/onnxruntime.lib")
+    # the runtime DLL has to sit beside the plugin module inside the bundle
+    add_custom_command(TARGET FRTSStem POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:FRTSStem>")
+endif()
 
 if (MSVC)
     # the whole UI is Arabic: source and execution charset must both be UTF-8

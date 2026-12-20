@@ -1,0 +1,135 @@
+#include "Separator.h"
+#include "demucs/separator.hpp"
+#include <vector>
+
+namespace frts
+{
+namespace
+{
+    constexpr int modelRate = 44100;
+}
+
+const char* StemSeparator::stemName (int i)
+{
+    static const char* names[4] = { "vocals", "drums", "bass", "other" };
+    return names[juce::jlimit (0, 3, i)];
+}
+
+const char* StemSeparator::stemNameAr (int i)
+{
+    static const char* names[4] = { u8"فوكال", u8"درامز", u8"باس", u8"غيرها" };
+    return names[juce::jlimit (0, 3, i)];
+}
+
+juce::String StemSeparator::run (const juce::AudioBuffer<float>& mix,
+                                 double sampleRate,
+                                 const juce::File& modelPath,
+                                 const std::function<void (float)>& progress,
+                                 const std::atomic<bool>& cancel,
+                                 std::array<juce::AudioBuffer<float>, numStems>& out)
+{
+    if (mix.getNumSamples() <= 0 || mix.getNumChannels() <= 0)
+        return "no audio";
+
+    if (! modelPath.existsAsFile())
+        return "model missing";
+
+    if (sampleRate <= 0.0)
+        return "bad sample rate";
+
+    // 1. bring the mix to 44.1 kHz stereo, planar
+    const int n = mix.getNumSamples();
+    const int outLen = (int) std::llround ((double) n * (double) modelRate / sampleRate);
+
+    juce::AudioBuffer<float> at44 (2, outLen);
+    at44.clear();
+
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const int srcCh = juce::jmin (ch, mix.getNumChannels() - 1);
+        juce::LagrangeInterpolator interp;
+        interp.reset();
+        interp.process (sampleRate / (double) modelRate,
+                        mix.getReadPointer (srcCh), at44.getWritePointer (ch), outLen);
+    }
+
+    std::vector<float> planar ((size_t) 2 * (size_t) outLen, 0.0f);
+    for (int ch = 0; ch < 2; ++ch)
+        std::copy (at44.getReadPointer (ch), at44.getReadPointer (ch) + outLen,
+                   planar.begin() + (size_t) ch * (size_t) outLen);
+
+    // 2. run the model
+    demucs::SeparatorOptions options;
+    options.batch = 1;
+    options.overlap = 0.25f;
+
+    std::vector<float> stemsPlanar;
+
+    try
+    {
+        demucs::Separator sep (modelPath.getFullPathName().toStdString(), options);
+
+        auto sink = [&stemsPlanar, outLen] (std::int64_t offset, std::int64_t count, const float* data)
+        {
+            const int chans = 2;
+            if (stemsPlanar.empty())
+                stemsPlanar.assign ((size_t) numStems * chans * (size_t) outLen, 0.0f);
+
+            for (int s = 0; s < numStems; ++s)
+                for (int ch = 0; ch < chans; ++ch)
+                {
+                    const auto* src = data + ((size_t) s * chans + (size_t) ch) * (size_t) count;
+                    auto* dst = stemsPlanar.data()
+                                + ((size_t) s * chans + (size_t) ch) * (size_t) outLen
+                                + (size_t) offset;
+                    const auto avail = juce::jmin ((std::int64_t) count, (std::int64_t) outLen - offset);
+                    if (avail > 0)
+                        std::memcpy (dst, src, sizeof (float) * (size_t) avail);
+                }
+        };
+
+        auto prog = [&progress, &cancel] (int done, int total)
+        {
+            if (progress && total > 0)
+                progress ((float) done / (float) total);
+
+            if (cancel.load())
+                throw std::runtime_error ("cancelled");
+        };
+
+        sep.separate (planar.data(), (std::int64_t) outLen, sink, prog);
+    }
+    catch (const std::exception& e)
+    {
+        const juce::String msg (e.what());
+        if (msg.containsIgnoreCase ("cancel"))
+            return "cancelled";
+        return msg.isNotEmpty() ? msg : juce::String ("separation failed");
+    }
+
+    if (stemsPlanar.empty())
+        return "no output";
+
+    // 3. back to the mix's sample rate
+    for (int s = 0; s < numStems; ++s)
+    {
+        auto& dst = out[(size_t) s];
+        dst.setSize (2, n);
+        dst.clear();
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const auto* src = stemsPlanar.data()
+                              + ((size_t) s * 2 + (size_t) ch) * (size_t) outLen;
+            juce::LagrangeInterpolator interp;
+            interp.reset();
+            interp.process ((double) modelRate / sampleRate, src, dst.getWritePointer (ch), n);
+        }
+    }
+
+    if (progress)
+        progress (1.0f);
+
+    return {};
+}
+}
