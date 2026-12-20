@@ -44,6 +44,9 @@ public:
     double loadedSeconds() const;
     bool   hasAudio() const { return audio.getNumSamples() > 0; }
 
+    // no separator in this build: the four rows are drawn only when this is true
+    bool   hasStems() const { return false; }
+
     // preview playback of the loaded file through the plugin output
     void togglePlay();
     bool   isPlaying() const { return playing.load(); }

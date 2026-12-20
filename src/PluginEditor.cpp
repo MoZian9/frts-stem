@@ -60,7 +60,10 @@ void Editor::paint (juce::Graphics& g)
     paintJobs (g, area.removeFromTop (jobsH));
     paintSource (g, area.removeFromTop (srcH));
     auto foot = area.removeFromBottom (footH);
-    paintStems (g, area);
+    if (proc.hasStems())
+        paintStems (g, area);
+    else
+        paintEmptyStems (g, area);
     paintFooter (g, foot);
 
     g.setColour (t.border);
@@ -280,6 +283,20 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.accent);
     g.fillEllipse ((float) recArea.getX() + 22.0f, (float) recArea.getCentreY() - 3.5f, 7.0f, 7.0f);
     text (g, ar (u8"سجّل من البرنامج"), recArea.withTrimmedLeft (34), 11.5f, t.text, juce::Justification::centred, true);
+}
+
+void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    // nothing is drawn here until there is something real to show:
+    // no placeholder rows, no dead controls
+    const auto t = theme();
+
+    if (! proc.hasAudio())
+        return;
+
+    g.setColour (t.textMute);
+    g.setFont (font (10.5f));
+    g.drawText (ar (u8"مفيش ستيمات لسه"), r.reduced (pad, 0), juce::Justification::centred, false);
 }
 
 void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)

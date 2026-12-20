@@ -30,6 +30,7 @@ private:
     void paintJobs (juce::Graphics&, juce::Rectangle<int>);
     void paintSource (juce::Graphics&, juce::Rectangle<int>);
     void paintStems (juce::Graphics&, juce::Rectangle<int>);
+    void paintEmptyStems (juce::Graphics&, juce::Rectangle<int>);
     void paintFooter (juce::Graphics&, juce::Rectangle<int>);
 
     static void text (juce::Graphics&, const juce::String&, juce::Rectangle<int>,
