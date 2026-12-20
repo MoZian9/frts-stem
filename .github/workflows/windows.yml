@@ -1,0 +1,40 @@
+name: windows
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target FRTSStem_VST3 --parallel 4
+
+      - name: Check artefacts
+        shell: pwsh
+        run: Get-ChildItem -Recurse build/FRTSStem_artefacts | Select-Object FullName, Length
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "installer\frts-stem.iss"
+
+      - name: SHA-256
+        shell: pwsh
+        run: Get-FileHash -Algorithm SHA256 "installer\Output\FRTS-Stem-Setup.exe" | Format-List
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frts-stem-windows
+          path: |
+            installer/Output/FRTS-Stem-Setup.exe
+            build/FRTSStem_artefacts/Release/VST3/FRTS Stem.vst3
