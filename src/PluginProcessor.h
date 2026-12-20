@@ -43,6 +43,7 @@ public:
     void loadFile (const juce::File& file);
     juce::String loadedName() const { return fileName; }
     juce::String loadedMeta() const;
+    double rate() const { return audioRate; }
     double loadedSeconds() const;
     bool   hasAudio() const { return audio.getNumSamples() > 0; }
 
@@ -62,7 +63,8 @@ public:
     juce::File modelFile() const;
 
     // preview playback of the loaded file through the plugin output
-    void togglePlay();
+    void togglePlay (int stemIndex = -1);   // -1 = the loaded mix, 0..3 = a stem
+    int  previewStem() const { return preview.load(); }
     bool   isPlaying() const { return playing.load(); }
     double playPosition() const;
 
@@ -75,7 +77,7 @@ public:
     std::atomic<int> themeChoice { 0 };
     std::atomic<int> activeTab { 0 };
 
-    static constexpr const char* version = "1.0.2";
+    static constexpr const char* version = "1.0.3";
 
 private:
     void analyseAsync();
@@ -96,6 +98,7 @@ private:
     juce::String stemError;
     std::atomic<bool> playing { false };
     std::atomic<juce::int64> playPos { 0 };
+    std::atomic<int> preview { -1 };
 
     Analysis analysis;
     std::atomic<bool> analysing { false };

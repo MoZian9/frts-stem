@@ -130,7 +130,14 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     if (! playing.load())
         return;
 
-    const int total = audio.getNumSamples();
+    const int which = preview.load();
+    const juce::AudioBuffer<float>* source = &audio;
+
+    if (which >= 0 && which < StemSeparator::numStems && stemState.load() == stemsReady)
+        source = &stems[(size_t) which];
+
+    const juce::AudioBuffer<float>& src = *source;
+    const int total = src.getNumSamples();
     int pos = (int) playPos.load();
 
     if (total <= 0 || pos >= total)
@@ -142,9 +149,9 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     const int todo = juce::jmin (buffer.getNumSamples(), total - pos);
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
     {
-        const int srcCh = juce::jmin (ch, audio.getNumChannels() - 1);
+        const int srcCh = juce::jmin (ch, src.getNumChannels() - 1);
         if (srcCh >= 0)
-            buffer.copyFrom (ch, 0, audio, srcCh, pos, todo);
+            buffer.copyFrom (ch, 0, src, srcCh, pos, todo);
     }
 
     pos += todo;
@@ -154,24 +161,39 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         playing = false;
 }
 
-void Processor::togglePlay()
+void Processor::togglePlay (int stemIndex)
 {
+    const bool haveStem = stemIndex >= 0 && stemIndex < StemSeparator::numStems
+                          && stemState.load() == stemsReady;
+
+    if (stemIndex >= 0 && ! haveStem)
+        return;
+
     if (! hasAudio())
         return;
 
-    if (playing.load())
+    const int wanted = haveStem ? stemIndex : -1;
+
+    if (playing.load() && preview.load() == wanted)
     {
         playing = false;
         return;
     }
 
+    preview = wanted;
     playPos = 0;
     playing = true;
 }
 
 double Processor::playPosition() const
 {
-    if (audioRate <= 0.0 || audio.getNumSamples() <= 0)
+    const int which = preview.load();
+    const juce::AudioBuffer<float>* src = &audio;
+
+    if (which >= 0 && which < StemSeparator::numStems && stemState.load() == stemsReady)
+        src = &stems[(size_t) which];
+
+    if (audioRate <= 0.0 || src->getNumSamples() <= 0)
         return 0.0;
     return (double) playPos.load() / audioRate;
 }

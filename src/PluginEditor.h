@@ -17,6 +17,8 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -43,12 +45,14 @@ private:
     juce::Image mark;
 
     void openChooser();
+    void startDragOut (int stem);
 
     juce::FileChooser chooser { juce::String::fromUTF8 (u8"\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0644\u0641 \u0635\u0648\u062a\u064a"),
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
 
     juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea, pickButton, handleArea[4];
     int hoverTheme = -1;
+    int dragStem = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };

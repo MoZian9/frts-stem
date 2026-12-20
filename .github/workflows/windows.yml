@@ -50,8 +50,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "v1.0.2"
+          $tag = "v1.0.3"
           gh release view $tag 2>$null
-          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "FRTS Stem 1.0.2" --notes "Readable type and proportions, centred empty state with one clear way in." }
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "FRTS Stem 1.0.3" --notes "Separation engine built in: demucs on ONNX Runtime, progress, real stems." }
           Copy-Item "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3" "installer\Output\FRTSStem.vst3"
           gh release upload $tag "installer\Output\FRTS-Stem-Setup.exe" "installer\Output\FRTSStem.vst3" --clobber
