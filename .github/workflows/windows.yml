@@ -11,20 +11,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up MSVC
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+      - name: Toolchain info
+        shell: pwsh
+        run: |
+          cmake --version
+          Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -ErrorAction SilentlyContinue | Select-Object Name
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
 
       - name: Build VST3
         run: cmake --build build --config Release --target FRTSStem_VST3 --parallel 4
 
       - name: Check artefacts
         shell: pwsh
-        run: Get-ChildItem -Recurse build/FRTSStem_artefacts | Select-Object FullName, Length
+        run: Get-ChildItem -Recurse build/FRTSStem_artefacts | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Build installer
         shell: pwsh
