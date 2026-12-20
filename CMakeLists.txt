@@ -16,7 +16,7 @@ juce_add_binary_data(FRTSAssets SOURCES
     assets/mark.png)
 
 juce_add_plugin(FRTSStem
-    COMPANY_NAME "FRTS Audio Labs"
+    COMPANY_NAME "FRTS"
     BUNDLE_ID "com.frtsaudio.frtsstem"
     PLUGIN_MANUFACTURER_CODE Frts
     PLUGIN_CODE Fstm

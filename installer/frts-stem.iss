@@ -1,7 +1,7 @@
 ; FRTS Stem - Windows installer (Inno Setup 6)
 #define AppName "FRTS Stem"
 #define AppVersion "1.0.0"
-#define AppPublisher "FRTS Audio Labs"
+#define AppPublisher "FRTS"
 
 [Setup]
 AppId={{8C1B5E7A-3F2D-4A86-9E1C-5B7D2A4F6C10}
@@ -25,5 +25,5 @@ UninstallDisplayName={#AppName}
 Source: "..\build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\*"; DestDir: "{commoncf}\VST3\FRTS\FRTS Stem.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Dirs]
-Name: "{commonappdata}\FRTS Audio Labs\models"; Permissions: users-modify
-Name: "{commonappdata}\FRTS Audio Labs\updates"; Permissions: users-modify
+Name: "{commonappdata}\FRTS Stem\models"; Permissions: users-modify
+Name: "{commonappdata}\FRTS Stem\updates"; Permissions: users-modify

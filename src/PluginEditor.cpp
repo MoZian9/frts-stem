@@ -83,6 +83,10 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.drawImage (mark, m);
         g.setColour (t.accent);
         g.fillRect (juce::Rectangle<float> (m.getX(), (float) r.getBottom() - 2.0f, m.getWidth(), 2.0f));
+
+        // product name, set beside the mark
+        auto nameArea = juce::Rectangle<int> ((int) m.getX() - 190, r.getY(), 172, r.getHeight());
+        text (g, "FRTS Stem", nameArea, 13.5f, t.text, juce::Justification::centredRight, true);
     }
 
     // theme selector: follow / dark / light
@@ -339,7 +343,7 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
     text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"), r.reduced (pad, 0), 8.5f, t.textMute, juce::Justification::centredLeft);
-    text (g, "v" + juce::String (Processor::version) + " · VST3 · FRTS Audio Labs", r.reduced (pad, 0), 8.5f, t.textMute, juce::Justification::centredRight);
+    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 8.5f, t.textMute, juce::Justification::centredRight);
 }
 
 void Editor::resized() {}
