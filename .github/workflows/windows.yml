@@ -42,12 +42,38 @@ jobs:
           Invoke-WebRequest -Uri "https://huggingface.co/HRSadeghi/demucs-onnx/resolve/main/htdemucs_int8.json" -OutFile "installer\model\htdemucs_int8.json"
           Get-ChildItem installer\model | Select-Object Name, Length
 
+      - name: Check the payload
+        shell: pwsh
+        run: |
+          $inner = "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win"
+          $module = Join-Path $inner "FRTS Stem.vst3"
+          $ort = Join-Path $inner "onnxruntime.dll"
+          if (!(Test-Path $module)) { throw "the plugin module is missing from the bundle: $module" }
+          if (!(Test-Path $ort)) { throw "onnxruntime.dll is missing from the bundle: $ort" }
+          Get-ChildItem -Recurse "build\FRTSStem_artefacts\Release\VST3" | Select-Object FullName, Length
+
       - name: Build installer
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc "installer\frts-stem.iss"
+
+      - name: Test the installer
+        shell: pwsh
+        run: |
+          $setup = "installer\Output\FRTS-Stem-Setup.exe"
+          if (!(Test-Path $setup)) { throw "no setup was produced" }
+          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          $target = "C:\Program Files\Common Files\VST3\FRTS\FRTS Stem.vst3\Contents\x86_64-win"
+          foreach ($f in @("FRTS Stem.vst3", "onnxruntime.dll")) {
+            $p = Join-Path $target $f
+            if (!(Test-Path $p)) { throw "the installer did not put $f at $p" }
+            Write-Host "installed: $p ($((Get-Item $p).Length) bytes)"
+          }
+          $model = "C:\ProgramData\FRTS Stem\models\htdemucs_int8.onnx"
+          if (!(Test-Path $model)) { throw "the model was not installed to $model" }
+          Write-Host "installed: $model ($((Get-Item $model).Length) bytes)"
 
       - name: SHA-256
         shell: pwsh
@@ -58,8 +84,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "v1.0.3"
+          $tag = "v1.0.4"
           gh release view $tag 2>$null
-          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "FRTS Stem 1.0.3" --notes "Separation engine built in: demucs on ONNX Runtime, progress, real stems." }
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "FRTS Stem 1.0.4" --notes "Fix: onnxruntime.dll now ships inside the plugin bundle, so the plugin loads again. Installer is tested on the runner." }
           Copy-Item "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3" "installer\Output\FRTSStem.vst3"
           gh release upload $tag "installer\Output\FRTS-Stem-Setup.exe" "installer\Output\FRTSStem.vst3" --clobber

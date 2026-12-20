@@ -1,6 +1,6 @@
 ; FRTS Stem - Windows installer (Inno Setup 6)
 #define AppName "FRTS Stem"
-#define AppVersion "1.0.3"
+#define AppVersion "1.0.4"
 #define AppPublisher "FRTS"
 
 [Setup]

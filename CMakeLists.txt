@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.0.3 LANGUAGES CXX)
+project(FRTSStem VERSION 1.0.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,7 @@ juce_add_plugin(FRTSStem
     PLUGIN_CODE Fstm
     FORMATS VST3
     PRODUCT_NAME "FRTS Stem"
-    VERSION 1.0.3
+    VERSION 1.0.4
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -55,10 +55,19 @@ target_include_directories(FRTSStem PRIVATE src third_party/demucs/include)
 if (WIN32)
     target_include_directories(FRTSStem PRIVATE "${FRTS_ORT_DIR}/include")
     target_link_libraries(FRTSStem PRIVATE "${FRTS_ORT_DIR}/lib/onnxruntime.lib")
-    # the runtime DLL has to sit beside the plugin module inside the bundle
+
+    # The runtime DLL must sit beside the plugin module inside the bundle.
+    # The path is spelled out: $<TARGET_FILE_DIR:FRTSStem> for a JUCE VST3 target
+    # is not the inner Contents/x86_64-win folder, and the DLL ended up nowhere
+    # the installer could see, which made every shipped plugin fail to load.
+    set(FRTS_VST3_INNER
+        "${CMAKE_BINARY_DIR}/FRTSStem_artefacts/$<CONFIG>/VST3/FRTS Stem.vst3/Contents/x86_64-win")
+
     add_custom_command(TARGET FRTSStem POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${FRTS_VST3_INNER}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:FRTSStem>")
+            "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "${FRTS_VST3_INNER}/onnxruntime.dll"
+        COMMENT "copying onnxruntime.dll into the VST3 bundle")
 endif()
 
 if (MSVC)
@@ -72,7 +81,7 @@ target_compile_definitions(FRTSStem PRIVATE
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.0.3")
+    FRTS_VERSION="1.0.4")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets
