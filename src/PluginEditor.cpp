@@ -5,8 +5,8 @@ namespace frts
 {
 namespace
 {
-    constexpr int barH = 40, readH = 62, jobsH = 46, srcH = 53, footH = 26;
-    constexpr int pad = 16;
+    constexpr int barH = 54, readH = 112, jobsH = 58, srcH = 78, footH = 30;
+    constexpr int pad = 18;
 
     juce::String ar (const char* utf8) { return juce::String::fromUTF8 (utf8); }
 
@@ -77,7 +77,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1);
 
     // the accent rule sits under the mark, at the start edge
-    const int markH = 24;
+    const int markH = 30;
     if (mark.isValid())
     {
         auto m = juce::Rectangle<float> ((float) (r.getRight() - pad - 22), (float) (r.getY() + 8), 0.0f, (float) markH);
@@ -89,11 +89,11 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
 
         // product name, set beside the mark
         auto nameArea = juce::Rectangle<int> ((int) m.getX() - 190, r.getY(), 172, r.getHeight());
-        text (g, "FRTS Stem", nameArea, 13.5f, t.text, juce::Justification::centredRight, true);
+        text (g, "FRTS Stem", nameArea, 17.0f, t.text, juce::Justification::centredRight, true);
     }
 
     // theme selector: follow / dark / light
-    const int cellW = 26, cellH = 22;
+    const int cellW = 34, cellH = 27;
     int x = r.getX() + pad;
     for (int i = 0; i < 3; ++i)
     {
@@ -112,7 +112,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.setColour (col);
         if (i == 0)
         {
-            text (g, ar (u8"تلقائي"), themeArea[i].expanded (0), 8.0f, col, juce::Justification::centred);
+            text (g, ar (u8"تلقائي"), themeArea[i].expanded (0), 10.0f, col, juce::Justification::centred);
         }
         else if (i == 1)
         {
@@ -166,27 +166,27 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r)
             g.setColour (t.hair);
             g.fillRect (c.getX() - pad, r.getY() + 10, 1, r.getHeight() - 20);
         }
-        auto inner = c.withTrimmedTop (8).withTrimmedBottom (8);
-        text (g, ar (items[i].label), inner.removeFromTop (12), 8.5f, t.textMute, juce::Justification::centredRight, true);
+        auto inner = c.withTrimmedTop (12).withTrimmedBottom (12);
+        text (g, ar (items[i].label), inner.removeFromTop (16), 11.5f, t.textMute, juce::Justification::centredRight, true);
 
-        auto valueRow = inner.removeFromTop (26);
-        auto unitArea = valueRow.removeFromLeft (46);
-        text (g, items[i].value, valueRow, 23.0f, t.text, juce::Justification::centredRight, true);
+        auto valueRow = inner.removeFromTop (48);
+        auto unitArea = valueRow.removeFromLeft (58);
+        text (g, items[i].value, valueRow, 40.0f, t.text, juce::Justification::centredRight, true);
         if (items[i].unit.isNotEmpty())
-            text (g, items[i].unit, unitArea, 8.5f, t.textDim, juce::Justification::centredLeft, true);
+            text (g, items[i].unit, unitArea, 11.0f, t.textDim, juce::Justification::centredLeft, true);
         if (items[i].sub.isNotEmpty())
-            text (g, items[i].sub, inner.removeFromTop (12), 8.0f, t.textMute, juce::Justification::centredRight);
+            text (g, items[i].sub, inner.removeFromTop (15), 10.5f, t.textMute, juce::Justification::centredRight);
     }
 }
 
 void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
 {
     const auto t = theme();
-    auto row = r.reduced (pad, 0).withTrimmedTop (9).withHeight (26);
+    auto row = r.reduced (pad, 0).withTrimmedTop (11).withHeight (34);
 
-    text (g, ar (u8"الشغل"), row.removeFromRight (44), 8.5f, t.textMute, juce::Justification::centredRight, true);
+    text (g, ar (u8"الشغل"), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredRight, true);
 
-    const int tabW = 74;
+    const int tabW = 98;
     int x = row.getRight() - 4;
     for (int i = 2; i >= 0; --i)
     {
@@ -212,20 +212,20 @@ void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
             g.fillRect (juce::Rectangle<float> ((float) tabArea[i].getX() + 8.0f, (float) tabArea[i].getBottom() - 3.0f,
                                                 (float) tabArea[i].getWidth() - 16.0f, 2.0f));
         }
-        text (g, ar (labels[i]), tabArea[i], 10.5f, on ? t.text : t.textDim, juce::Justification::centred, on);
+        text (g, ar (labels[i]), tabArea[i], 13.0f, on ? t.text : t.textDim, juce::Justification::centred, on);
     }
 }
 
 void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
 {
     const auto t = theme();
-    auto row = r.reduced (pad, 0).withTrimmedTop (9).withHeight (44);
+    auto row = r.reduced (pad, 0).withTrimmedTop (12).withHeight (56);
 
-    recArea = row.removeFromLeft (140);
-    row.removeFromLeft (9);
-    dropArea = row.removeFromRight (224);
+    recArea = row.removeFromLeft (176);
+    row.removeFromLeft (10);
+    dropArea = row.removeFromRight (250);
 
-    fileArea = row.withTrimmedRight (9);
+    fileArea = row.withTrimmedRight (10);
 
     // drop zone
     juce::Path p;
@@ -238,18 +238,18 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     stroke.createDashedStroke (dashed, p, dashPattern, 2, juce::AffineTransform(), 1.0f);
     g.setColour (t.dropBorder);
     g.fillPath (dashed);
-    text (g, ar (u8"اسحب البيت هنا"), dropArea.withTrimmedRight (34), 11.0f, t.text, juce::Justification::centredRight, true);
-    text (g, "WAV · MP3 · FLAC · AIFF", dropArea.withTrimmedRight (34).withTrimmedTop (14), 7.5f, t.textMute, juce::Justification::centredRight);
+    text (g, ar (u8"اسحب البيت هنا"), dropArea.withTrimmedRight (38), 15.0f, t.text, juce::Justification::centredRight, true);
+    text (g, "WAV · MP3 · FLAC · AIFF", dropArea.withTrimmedRight (38).withTrimmedTop (18), 9.5f, t.textMute, juce::Justification::centredRight);
 
     // file chip
     g.setColour (t.panelAlt);
     g.fillRoundedRectangle (fileArea.toFloat(), 9.0f);
     g.setColour (t.hair);
     g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
-    playArea = fileArea.removeFromLeft (40);
+    playArea = fileArea.removeFromLeft (52);
     if (proc.hasAudio())
     {
-        auto btn = playArea.withSizeKeepingCentre (26, 26);
+        auto btn = playArea.withSizeKeepingCentre (34, 34);
         g.setColour (t.panel);
         g.fillEllipse (btn.toFloat());
         g.setColour (proc.isPlaying() ? t.accent : t.hair);
@@ -271,8 +271,8 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
             g.fillPath (tri);
         }
 
-        text (g, proc.loadedName(), fileArea.reduced (6, 0).withTrimmedTop (8).withHeight (14), 11.0f, t.text, juce::Justification::centredRight, true);
-        text (g, proc.loadedMeta(), fileArea.reduced (6, 0).withTrimmedTop (24).withHeight (12), 9.0f, t.textMute, juce::Justification::centredRight);
+        text (g, proc.loadedName(), fileArea.reduced (8, 0).withTrimmedTop (10).withHeight (18), 14.0f, t.text, juce::Justification::centredRight, true);
+        text (g, proc.loadedMeta(), fileArea.reduced (8, 0).withTrimmedTop (31).withHeight (15), 11.0f, t.textMute, juce::Justification::centredRight);
     }
 
     // record button
@@ -282,7 +282,7 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawRoundedRectangle (recArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
     g.setColour (t.accent);
     g.fillEllipse ((float) recArea.getX() + 22.0f, (float) recArea.getCentreY() - 3.5f, 7.0f, 7.0f);
-    text (g, ar (u8"سجّل من البرنامج"), recArea.withTrimmedLeft (34), 11.5f, t.text, juce::Justification::centred, true);
+    text (g, ar (u8"سجّل من البرنامج"), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
 }
 
 void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
@@ -290,13 +290,37 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
     // nothing is drawn here until there is something real to show:
     // no placeholder rows, no dead controls
     const auto t = theme();
+    pickButton = {};
 
-    if (! proc.hasAudio())
+    if (proc.hasAudio())
+    {
+        g.setColour (t.textMute);
+        g.setFont (font (13.0f));
+        g.drawText (ar (u8"مفيش ستيمات لسه"), r.reduced (pad, 0), juce::Justification::centred, false);
         return;
+    }
 
-    g.setColour (t.textMute);
-    g.setFont (font (10.5f));
-    g.drawText (ar (u8"مفيش ستيمات لسه"), r.reduced (pad, 0), juce::Justification::centred, false);
+    auto box = r.reduced (pad, 8).withSizeKeepingCentre (juce::jmin (r.getWidth() - 2 * pad, 560),
+                                                         juce::jmin (r.getHeight() - 16, 210));
+    juce::Path p;
+    p.addRoundedRectangle (box.toFloat(), 16.0f);
+    g.setColour (t.panel);
+    g.fillPath (p);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 16.0f, 1.0f);
+
+    auto inner = box.reduced (26, 20);
+    text (g, ar (u8"حمّل بيت واعرف سرعته ومقامه"), inner.removeFromTop (26), 16.0f, t.text, juce::Justification::centred, true);
+    inner.removeFromTop (14);
+
+    auto btn = inner.removeFromTop (50).withSizeKeepingCentre (210, 50);
+    g.setColour (t.accent);
+    g.fillRoundedRectangle (btn.toFloat(), 11.0f);
+    text (g, ar (u8"اختار ملف"), btn, 16.0f, juce::Colours::white, juce::Justification::centred, true);
+    pickButton = btn;
+
+    inner.removeFromTop (14);
+    text (g, ar (u8"أو اسحب الملف على النافذة"), inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centred);
 }
 
 void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
@@ -401,8 +425,8 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
     const auto t = theme();
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
-    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"), r.reduced (pad, 0), 8.5f, t.textMute, juce::Justification::centredLeft);
-    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 8.5f, t.textMute, juce::Justification::centredRight);
+    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"), r.reduced (pad, 0), 10.5f, t.textMute, juce::Justification::centredLeft);
+    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 10.5f, t.textMute, juce::Justification::centredRight);
 }
 
 void Editor::resized() {}
@@ -415,6 +439,7 @@ void Editor::mouseDown (const juce::MouseEvent& e)
     for (int i = 0; i < 3; ++i)
         if (tabArea[i].contains (p)) { proc.activeTab = i; repaint(); return; }
 
+    if (pickButton.contains (p)) { openChooser(); return; }
     if (playArea.contains (p)) { proc.togglePlay(); repaint(); return; }
     if (fileArea.contains (p)) { openChooser(); return; }
 }
