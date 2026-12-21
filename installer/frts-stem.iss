@@ -1,6 +1,6 @@
 ; FRTS Stem - Windows installer (Inno Setup 6)
 #define AppName "FRTS Stem"
-#define AppVersion "1.0.5"
+#define AppVersion "1.1.0"
 #define AppPublisher "FRTS"
 
 [Setup]
@@ -25,6 +25,8 @@ UninstallDisplayName={#AppName}
 Source: "..\build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\*"; DestDir: "{commoncf}\VST3\FRTS\FRTS Stem.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "model\htdemucs_int8.onnx"; DestDir: "{commonappdata}\FRTS Stem\models"; Flags: ignoreversion
 Source: "model\htdemucs_int8.json"; DestDir: "{commonappdata}\FRTS Stem\models"; Flags: ignoreversion
+Source: "..\LICENSES.md"; DestDir: "{commonappdata}\FRTS Stem\licenses"; Flags: ignoreversion
+Source: "..\LICENSE-GPL-3.0.txt"; DestDir: "{commonappdata}\FRTS Stem\licenses"; Flags: ignoreversion
 
 [Dirs]
 Name: "{commonappdata}\FRTS Stem\models"; Permissions: users-modify

@@ -66,6 +66,8 @@ void Editor::paint (juce::Graphics& g)
         paintEmptyStems (g, area);
     paintFooter (g, foot);
 
+    paintUpdate (g, getLocalBounds().withTrimmedBottom (footH));
+
     g.setColour (t.border);
     g.drawRect (getLocalBounds(), 1);
 }
@@ -495,6 +497,89 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
     }
 }
 
+void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    updateButton = {};
+    const int state = proc.updateState();
+    if (state == Processor::updateIdle)
+        return;
+
+    const auto t = theme();
+    auto card = r.withSizeKeepingCentre (juce::jmin (r.getWidth() - 2 * pad, 520), 92)
+                  .withTrimmedBottom (10).withY (r.getBottom() - 102);
+
+    juce::Path cp;
+    cp.addRoundedRectangle (card.toFloat(), 12.0f);
+    g.setColour (t.panelAlt);
+    g.fillPath (cp);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 12.0f, 1.0f);
+
+    auto inner = card.reduced (18, 12);
+    auto head = inner.removeFromTop (18);
+
+    g.setColour (t.accent);
+    g.fillEllipse ((float) head.getRight() - 6.0f, (float) head.getY() + 5.0f, 6.0f, 6.0f);
+
+    juce::String title, line;
+    const auto v = proc.updateVersion();
+
+    switch (state)
+    {
+        case Processor::updateAvailable:   title = ar (u8"تحديث جاهز"); break;
+        case Processor::updateDownloading: title = ar (u8"بينزّل التحديث"); break;
+        case Processor::updateDownloaded:  title = ar (u8"التحديث اتنزّل"); break;
+        default:                           title = ar (u8"التحديث مش تمام"); break;
+    }
+
+    text (g, title, head.withTrimmedRight (14), 13.0f, t.text, juce::Justification::centredRight, true);
+    if (v.isNotEmpty())
+        text (g, v, head, 9.5f, t.textMute, juce::Justification::centredLeft);
+
+    inner.removeFromTop (6);
+
+    if (state == Processor::updateAvailable)
+        line = ar (u8"بينزل في الخلفية، وشغلك بيكمل");
+    else if (state == Processor::updateDownloading)
+        line = juce::String ((int) (proc.updateProgress() * 100.0f)) + "%";
+    else if (state == Processor::updateDownloaded)
+        line = ar (u8"هيتفعّل لما تقفل البرنامج وتفتحه تاني");
+    else
+        line = proc.updateNote();
+
+    if (state == Processor::updateDownloading)
+    {
+        auto bar = inner.removeFromTop (8);
+        juce::Path bp;
+        bp.addRoundedRectangle (bar.toFloat(), 4.0f);
+        g.setColour (t.panel);
+        g.fillPath (bp);
+
+        const float p = juce::jlimit (0.0f, 1.0f, proc.updateProgress());
+        if (p > 0.001f)
+        {
+            juce::Path fp;
+            fp.addRoundedRectangle (bar.toFloat().withWidth (juce::jmax (8.0f, (float) bar.getWidth() * p)), 4.0f);
+            g.setColour (t.accent);
+            g.fillPath (fp);
+        }
+        inner.removeFromTop (6);
+    }
+
+    text (g, line, inner.removeFromTop (16), 10.5f, t.textMute, juce::Justification::centredRight);
+
+    auto btnRow = inner.removeFromTop (28);
+    auto btn = btnRow.removeFromRight (120).withSizeKeepingCentre (120, 28);
+    const bool canAct = (state == Processor::updateAvailable);
+    g.setColour (canAct ? t.accent : t.panel);
+    g.fillRoundedRectangle (btn.toFloat(), 7.0f);
+    g.setColour (canAct ? t.accent : t.hair);
+    g.drawRoundedRectangle (btn.toFloat().reduced (0.5f), 7.0f, 1.0f);
+    text (g, canAct ? ar (u8"نزّله دلوقتي") : ar (u8"تمام"), btn, 11.5f,
+          canAct ? juce::Colours::white : t.text, juce::Justification::centred, true);
+    updateButton = btn;
+}
+
 void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
 {
     const auto t = theme();
@@ -528,6 +613,14 @@ void Editor::mouseDown (const juce::MouseEvent& e)
         if (themeArea[i].contains (p)) { proc.themeChoice = i; repaint(); return; }
     for (int i = 0; i < 3; ++i)
         if (tabArea[i].contains (p)) { proc.activeTab = i; repaint(); return; }
+
+    if (updateButton.contains (p))
+    {
+        if (proc.updateState() == Processor::updateAvailable) proc.startUpdateDownload();
+        else proc.dismissUpdate();
+        repaint();
+        return;
+    }
 
     if (pickButton.contains (p)) { openChooser(); return; }
     if (playArea.contains (p)) { proc.togglePlay(); repaint(); return; }
@@ -622,6 +715,7 @@ void Editor::filesDropped (const juce::StringArray& files, int, int)
 void Editor::timerCallback()
 {
     if (proc.isAnalysing() || proc.isPlaying()
-        || proc.stemsState() == Processor::separatingStems) repaint();
+        || proc.stemsState() == Processor::separatingStems
+        || proc.updateState() == Processor::updateDownloading) repaint();
 }
 }

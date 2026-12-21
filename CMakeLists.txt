@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.0.5 LANGUAGES CXX)
+project(FRTSStem VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,7 @@ juce_add_plugin(FRTSStem
     PLUGIN_CODE Fstm
     FORMATS VST3
     PRODUCT_NAME "FRTS Stem"
-    VERSION 1.0.5
+    VERSION 1.1.0
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -44,13 +44,17 @@ if (WIN32)
     endif()
 endif()
 
+file(GLOB FRTS_ED25519 third_party/ed25519/*.c)
+
 target_sources(FRTSStem PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
     src/dsp/TempoKey.cpp
-    src/dsp/Separator.cpp)
+    src/dsp/Separator.cpp
+    src/update/Updater.cpp
+    ${FRTS_ED25519})
 
-target_include_directories(FRTSStem PRIVATE src third_party/demucs/include)
+target_include_directories(FRTSStem PRIVATE src third_party/demucs/include third_party/ed25519)
 
 if (WIN32)
     target_include_directories(FRTSStem PRIVATE "${FRTS_ORT_DIR}/include")
@@ -86,7 +90,7 @@ target_compile_definitions(FRTSStem PRIVATE
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.0.5")
+    FRTS_VERSION="1.1.0")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets

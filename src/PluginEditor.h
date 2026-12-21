@@ -36,6 +36,7 @@ private:
     void paintStems (juce::Graphics&, juce::Rectangle<int>);
     void paintEmptyStems (juce::Graphics&, juce::Rectangle<int>);
     void paintFooter (juce::Graphics&, juce::Rectangle<int>);
+    void paintUpdate (juce::Graphics&, juce::Rectangle<int>);
 
     static void text (juce::Graphics&, const juce::String&, juce::Rectangle<int>,
                       float height, juce::Colour, juce::Justification = juce::Justification::centredRight,
@@ -50,7 +51,7 @@ private:
     juce::FileChooser chooser { juce::String::fromUTF8 (u8"\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0644\u0641 \u0635\u0648\u062a\u064a"),
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
 
-    juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea, pickButton, handleArea[4];
+    juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea, pickButton, handleArea[4], updateButton;
     int hoverTheme = -1;
     int dragStem = -1;
 

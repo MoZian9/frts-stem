@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <juce_core/juce_core.h>
+#include <chrono>
 
 namespace frts
 {
@@ -10,10 +11,123 @@ Processor::Processor()
                                 .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
     formats.registerBasicFormats();
+
+    // finish or revert an update that was staged by the previous session
+    Updater::settleOnStart();
+
+    upWorker = std::make_unique<std::thread> ([this]
+    {
+        // the check runs every ten minutes, quietly, for as long as the plugin is loaded
+        for (int tick = 0; ! upStop.load(); ++tick)
+        {
+            if (tick % 600 == 0)
+                checkForUpdate();
+
+            for (int i = 0; i < 10 && ! upStop.load(); ++i)
+                std::this_thread::sleep_for (std::chrono::milliseconds (100));
+        }
+    });
+}
+
+void Processor::checkForUpdate()
+{
+    if (upState.load() == updateDownloading || upState.load() == updateDownloaded)
+        return;
+
+    Updater::Manifest m;
+    const auto err = Updater::fetch (m);
+
+    if (err.isNotEmpty())
+    {
+        upNote = err;
+        upState = updateFailed;
+        return;
+    }
+
+    {
+        const juce::ScopedLock sl (upLock);
+        upManifest = m;
+    }
+
+    if (m.version == juce::String (version))
+    {
+        if (upState.load() != updateDownloaded)
+            upState = updateIdle;
+        return;
+    }
+
+    upState = updateAvailable;
+}
+
+juce::String Processor::updateVersion() const
+{
+    const juce::ScopedLock sl (upLock);
+    return upManifest.version;
+}
+
+juce::String Processor::updateNote() const
+{
+    const juce::ScopedLock sl (upLock);
+    return upNote;
+}
+
+void Processor::startUpdateDownload()
+{
+    if (upState.load() != updateAvailable)
+        return;
+
+    upState = updateDownloading;
+    upProgress = 0.0f;
+
+    if (upWorker && upWorker->joinable())
+        upWorker->join();
+
+    Updater::Manifest m;
+    {
+        const juce::ScopedLock sl (upLock);
+        m = upManifest;
+    }
+
+    upWorker = std::make_unique<std::thread> ([this, m]
+    {
+        juce::File landed;
+        const auto err = Updater::download (m, false,
+                                            [this] (double p) { upProgress = (float) p; },
+                                            landed);
+
+        if (err.isNotEmpty())
+        {
+            const juce::ScopedLock sl (upLock);
+            upNote = err;
+            upState = updateFailed;
+            return;
+        }
+
+        const auto swap = Updater::stageBinaryForNextStart (landed, m);
+
+        if (swap.isNotEmpty())
+        {
+            const juce::ScopedLock sl (upLock);
+            upNote = swap;
+            upState = updateFailed;
+            return;
+        }
+
+        upState = updateDownloaded;
+
+        // the model is data: it never waits for a restart
+        juce::File modelLanded;
+        Updater::download (m, true, nullptr, modelLanded);
+    });
 }
 
 Processor::~Processor()
 {
+    upStop = true;
+
+    if (upWorker && upWorker->joinable())
+        upWorker->join();
+
     cancelSeparation();
 
     if (worker && worker->joinable())

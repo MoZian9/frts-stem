@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "dsp/TempoKey.h"
 #include "dsp/Separator.h"
+#include "update/Updater.h"
 #include <array>
 #include <atomic>
 #include <vector>
@@ -77,7 +78,19 @@ public:
     std::atomic<int> themeChoice { 0 };
     std::atomic<int> activeTab { 0 };
 
-    static constexpr const char* version = "1.0.5";
+    // ---- updates ---------------------------------------------------------
+    enum UpdateState { updateIdle = 0, updateAvailable = 1, updateDownloading = 2,
+                       updateDownloaded = 3, updateFailed = 4 };
+
+    int updateState() const { return upState.load(); }
+    float updateProgress() const { return upProgress.load(); }
+    juce::String updateVersion() const;
+    juce::String updateNote() const;
+    void startUpdateDownload();
+    void checkForUpdate();
+    void dismissUpdate() { upState = updateIdle; }
+
+    static constexpr const char* version = "1.1.0";
 
 private:
     void analyseAsync();
@@ -96,6 +109,14 @@ private:
     std::atomic<bool> stemCancel { false };
     std::unique_ptr<std::thread> sepWorker;
     juce::String stemError;
+
+    std::atomic<int> upState { updateIdle };
+    std::atomic<float> upProgress { 0.0f };
+    std::atomic<bool> upStop { false };
+    std::unique_ptr<std::thread> upWorker;
+    mutable juce::CriticalSection upLock;
+    Updater::Manifest upManifest;
+    juce::String upNote;
     std::atomic<bool> playing { false };
     std::atomic<juce::int64> playPos { 0 };
     std::atomic<int> preview { -1 };
