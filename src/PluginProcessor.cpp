@@ -1,4 +1,5 @@
 #include "dsp/StemWidth.h"
+#include "dsp/ModelAnalyser.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <juce_core/juce_core.h>
@@ -675,6 +676,7 @@ void Processor::analyseAsync()
     if (worker && worker->joinable())
         worker->join();
 
+    juce::AudioBuffer<float> mixCopy;
     std::vector<float> mono;
     double sr = 44100.0;
     {
@@ -686,6 +688,8 @@ void Processor::analyseAsync()
             return;
         }
 
+        mixCopy.makeCopyOf (audio);
+
         mono.assign ((size_t) n, 0.0f);
         for (int ch = 0; ch < audio.getNumChannels(); ++ch)
         {
@@ -696,9 +700,13 @@ void Processor::analyseAsync()
         sr = audioRate;
     }
 
-    worker = std::make_unique<std::thread> ([this, mono = std::move (mono), sr, gen]
+    worker = std::make_unique<std::thread> ([this, mono = std::move (mono), mix = std::move (mixCopy), sr, gen]
     {
-        const auto a = analyse (mono.data(), mono.size(), sr);
+        // the bundled models first; the built-in estimator is the fallback for a
+        // machine where the models did not arrive
+        Analysis a;
+        if (! analyseWithModels (mix, sr, Updater::modelsDir(), a))
+            a = analyse (mono.data(), mono.size(), sr);
 
         if (analysisGen.load() != gen)
             return;     // a newer file has been loaded since; this answer is about the old one
