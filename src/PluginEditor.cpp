@@ -60,7 +60,7 @@ void Editor::paint (juce::Graphics& g)
     // every hit area is rebuilt each frame, so a control that is not on screen
     // cannot be clicked where it used to be
     dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; pickButton = {};
-    for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; }
+    for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; stemPlayArea[i] = {}; }
 
     const int tab = proc.activeTab.load();
 
@@ -75,7 +75,10 @@ void Editor::paint (juce::Graphics& g)
     }
     else
     {
-        paintReadouts (g, area.removeFromTop (readH), false);
+        // the stems-only tab is the separation workspace: no tempo/key strip
+        if (tab != 1)
+            paintReadouts (g, area.removeFromTop (readH), false);
+
         paintSource (g, area.removeFromTop (srcH));
 
         if (proc.hasStems())
@@ -474,6 +477,7 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
         // play this stem
         auto play = inner.removeFromLeft (36).withSizeKeepingCentre (30, 30);
+        stemPlayArea[i] = play;
         const bool thisOne = proc.isPlaying() && proc.previewStem() == i;
         g.setColour (thisOne ? t.accent : t.hair);
         g.drawEllipse (play.toFloat().reduced (0.5f), 1.0f);
@@ -539,6 +543,15 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
                                                         (int) ((float) c / (float) cols * (float) pk.size()));
                 const float hgt = juce::jmax (1.0f, pk[idx] * half);
                 g.fillRect ((float) (wave.getX() + c), mid - hgt, 1.0f, hgt * 2.0f);
+            }
+
+            if (thisOne)
+            {
+                const double len = proc.stemSeconds (i);
+                const double at = len > 0.0 ? juce::jlimit (0.0, 1.0, proc.playPosition() / len) : 0.0;
+                const float x = (float) wave.getX() + (float) wave.getWidth() * (float) at;
+                g.setColour (t.accent);
+                g.fillRect (x, (float) wave.getY(), 2.0f, (float) wave.getHeight());
             }
         }
 
@@ -703,7 +716,13 @@ void Editor::mouseDown (const juce::MouseEvent& e)
         if (themeArea[i].contains (p)) { proc.themeChoice = i; repaint(); return; }
 
     for (int i = 0; i < 3; ++i)
-        if (tabArea[i].contains (p)) { proc.activeTab = i; repaint(); return; }
+        if (tabArea[i].contains (p))
+        {
+            proc.activeTab = i;
+            proc.ensureWorkForTab (i);
+            repaint();
+            return;
+        }
 
     if (pickButton.contains (p)) { openChooser(); return; }
     if (recArea.contains (p)) { toggleRecord(); return; }
@@ -712,6 +731,8 @@ void Editor::mouseDown (const juce::MouseEvent& e)
 
     for (int i = 0; i < StemSeparator::numStems; ++i)
     {
+        if (stemPlayArea[i].contains (p)) { proc.togglePlay (i); repaint(); return; }
+
         if (msArea[i].contains (p))
         {
             const bool mono = p.x < msArea[i].getCentreX();
@@ -773,7 +794,7 @@ void Editor::openChooser()
 void Editor::loadAndSeparate (const juce::File& f)
 {
     proc.loadFile (f);
-    proc.startSeparation();
+    proc.ensureWorkForTab (proc.activeTab.load());
     repaint();
 }
 

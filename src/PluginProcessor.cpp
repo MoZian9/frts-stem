@@ -246,9 +246,25 @@ void Processor::cancelSeparation()
         stemState = noStems;
 }
 
+void Processor::ensureWorkForTab (int tab)
+{
+    if (! hasAudio())
+        return;
+
+    if (tab != 2 && stemState.load() == noStems && stemProgress.load() <= 0.0f)
+        startSeparation();
+
+    if (tab != 1 && analysing.load() == false)
+        analyseAsync();
+}
+
 void Processor::startSeparation()
 {
     if (! hasAudio())
+        return;
+
+    // the tempo/key tab never runs the separation
+    if (activeTab.load() == 2)
         return;
 
     cancelSeparation();
@@ -507,7 +523,9 @@ void Processor::loadFile (const juce::File& file)
         computePeaks (audio, peaks);
     }
 
-    analyseAsync();
+    // the stems-only tab is a separation job: it does not run the tempo/key analysis
+    if (activeTab.load() != 1)
+        analyseAsync();
 }
 
 void Processor::analyseAsync()

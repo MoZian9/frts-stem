@@ -85,6 +85,7 @@ public:
     // after separation, rewritten only if the mono/stereo choice changed.
     juce::File stemWavFile (int i);
 
+    void ensureWorkForTab (int tab);   // run the work the chosen tab stands for
     void startSeparation();
     void cancelSeparation();
     juce::File modelFile() const;
