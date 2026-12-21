@@ -811,8 +811,9 @@ void Editor::paintInfoCard (juce::Graphics& g)
     // an older copy under Program Files would win the host's scan and keep the
     // old build on screen; say where it is instead of letting him guess
     {
-        auto stale = juce::File::getSpecialLocation (juce::File::commonProgramFilesDirectory)
-                       .getChildFile ("VST3").getChildFile ("FRTS Audio Labs");
+        auto stale = juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory)
+                       .getChildFile ("Common Files").getChildFile ("VST3")
+                       .getChildFile ("FRTS Audio Labs");
         if (stale.isDirectory())
         {
             text (g, ar (u8"نسخة قديمة لسه في Program Files، امسحها عشان البلاجن يبقى واحد"),
