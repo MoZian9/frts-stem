@@ -170,7 +170,13 @@ namespace
             if (env[(std::size_t) i] > 0.25f && env[(std::size_t) i] >= env[(std::size_t) i - 1]
                 && env[(std::size_t) i] >= env[(std::size_t) i + 1] && env[(std::size_t) i] > 2.0 * mean)
                 onsets.push_back (i);
-        if (onsets.size() < 8) return 0.0;
+        if (onsets.size() < 8)
+        {
+            // nothing crisp enough to score against: report the strongest
+            // periodicity rather than nothing, and say plainly that it is a guess
+            conf = 0.15f;
+            return peaks.front().bpm;
+        }
 
         struct Cand { double bpm, score; };
         std::vector<Cand> cands;
