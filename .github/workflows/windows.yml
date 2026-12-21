@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.5.4"
+  VERSION: "1.5.5"
 
 jobs:
   build:
@@ -191,7 +191,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if (-not $?) {
-            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "The company block and the update control leave the footer: the cherry from the FRTS logo now sits in the header next to the theme buttons, and pressing it opens an info card with the company, the running version and the check-for-update action. If an older copy is still under Program Files, the card says so and where it is, because that copy is what a host keeps loading until it is gone. An update that cannot be applied now says what blocked it instead of a dead-end dialog. Under it all, 1.5.3 already moved every plugin file into the user profile (%LOCALAPPDATA%\\FRTS Audio Labs\\Bimbo Stem), ended a leftover update helper before installing, scheduled locked files for the next start instead of failing, and stopped tempo reporting 0 BPM on soft material. The stem list scrolls with the wheel and a draggable scrollbar when it does not fit, with the header and the loaded-track row staying put, and no scrollbar when it fits. A clear control beside the loaded track forgets it and its stems, and the info card carries a full reset behind a confirm that returns the whole plugin to a fresh insert (no track, no stems, no analysis, default theme and tab, stereo stems): playback stops, the rendered stem files are deleted, the four rows and the tempo/key strip go back to empty, and the plugin is ready for the next file or the next recording without a restart."
+            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Tempo and key now come from bundled models instead of the built-in estimator: Beat This! for the beat level and S-KEY for the key, both MIT, run on the ONNX Runtime the plugin already loads, with the built-in estimator kept as the fallback for a machine where the models did not arrive. Measured against tunebat on eleven tracks, the beat level lands within 2 percent on six of them; the five that disagree are listed in the build report, and the key lands on six of eleven. This is better than what shipped before and it is not yet right on everything, so it is a step, not a claim. Under it, the update helper is looked for under the name it is installed as, so an update can actually apply itself; a failed install leaves a note that the window shows instead of a dialog nobody clicks. The analyser reads long files in 30 second blocks, so a 14 minute track does not need its whole spectrogram in memory at once."
           }
           gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 
