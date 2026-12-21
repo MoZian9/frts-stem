@@ -5,8 +5,8 @@ namespace frts
 {
 namespace
 {
-    constexpr int barH = 54, readH = 112, jobsH = 58, srcH = 78, footH = 30;
-    constexpr int pad = 18;
+    constexpr int barH = 64, readH = 130, jobsH = 62, srcH = 88, footH = 34;
+    constexpr int pad = 20;
 
     juce::String ar (const char* utf8) { return juce::String::fromUTF8 (utf8); }
 
@@ -26,7 +26,8 @@ Editor::Editor (Processor& p)
     : juce::AudioProcessorEditor (&p), proc (p)
 {
     mark = juce::ImageFileFormat::loadFrom (BinaryData::mark_png, BinaryData::mark_pngSize);
-    setSize (900, 560);
+    cherries = juce::ImageFileFormat::loadFrom (BinaryData::cherries_png, BinaryData::cherries_pngSize);
+    setSize (960, 600);
     // One fixed design, in logical pixels. A host that scales plugin windows
     // (Cubase does) scales the whole editor; a host that offers a resize grip
     // must not be given one that does nothing.
@@ -59,7 +60,7 @@ void Editor::paint (juce::Graphics& g)
 
     // every hit area is rebuilt each frame, so a control that is not on screen
     // cannot be clicked where it used to be
-    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; pickButton = {};
+    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; pickButton = {}; checkButton = {};
     for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; stemPlayArea[i] = {}; }
 
     const int tab = proc.activeTab.load();
@@ -101,7 +102,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1);
 
     // the accent rule sits under the mark, at the start edge
-    const int markH = 30;
+    const int markH = 40;
     if (mark.isValid())
     {
         auto m = juce::Rectangle<float> ((float) (r.getRight() - pad - 22), (float) (r.getY() + 8), 0.0f, (float) markH);
@@ -111,8 +112,8 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.setColour (t.accent);
         g.fillRect (juce::Rectangle<float> (m.getX(), (float) r.getBottom() - 2.0f, m.getWidth(), 2.0f));
 
-        auto nameArea = juce::Rectangle<int> ((int) m.getX() - 190, r.getY(), 172, r.getHeight());
-        text (g, "Bimbo Stem", nameArea, 17.0f, t.text, juce::Justification::centredRight, true);
+        auto nameArea = juce::Rectangle<int> ((int) m.getX() - 250, r.getY(), 232, r.getHeight());
+        text (g, "Bimbo Stem", nameArea, 25.0f, t.text, juce::Justification::centredRight, true);
     }
 
     // theme selector: follow / dark / light
@@ -218,29 +219,29 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
 
         if (! big)
         {
-            auto inner = c.withTrimmedTop (12).withTrimmedBottom (12);
-            text (g, ar (items[i].label), inner.removeFromTop (16), 11.5f, t.textMute, juce::Justification::centredRight, true);
+            auto inner = c.withTrimmedTop (14).withTrimmedBottom (14);
+            text (g, ar (items[i].label), inner.removeFromTop (19), 14.0f, t.textMute, juce::Justification::centredRight, true);
 
-            auto valueRow = inner.removeFromTop (48);
-            auto unitArea = valueRow.removeFromLeft (58);
-            text (g, items[i].value, valueRow, 40.0f, t.text, juce::Justification::centredRight, true);
+            auto valueRow = inner.removeFromTop (60);
+            auto unitArea = valueRow.removeFromLeft (66);
+            text (g, items[i].value, valueRow, 50.0f, t.text, juce::Justification::centredRight, true);
             if (items[i].unit.isNotEmpty())
-                text (g, items[i].unit, unitArea, 11.0f, t.textDim, juce::Justification::centredLeft, true);
+                text (g, items[i].unit, unitArea, 13.0f, t.textDim, juce::Justification::centredLeft, true);
             if (items[i].sub.isNotEmpty())
-                text (g, items[i].sub, inner.removeFromTop (15), 10.5f, t.textMute, juce::Justification::centredRight);
+                text (g, items[i].sub, inner.removeFromTop (18), 12.5f, t.textMute, juce::Justification::centredRight);
         }
         else
         {
-            auto inner = c.withTrimmedTop (34).withTrimmedBottom (20);
-            text (g, ar (items[i].label), inner.removeFromTop (20), 12.5f, t.textMute, juce::Justification::centred, true);
+            auto inner = c.withTrimmedTop (40).withTrimmedBottom (24);
+            text (g, ar (items[i].label), inner.removeFromTop (24), 15.0f, t.textMute, juce::Justification::centred, true);
 
-            auto valueRow = inner.removeFromTop (juce::jmin (96, inner.getHeight() - 34));
-            text (g, items[i].value, valueRow, 62.0f, t.text, juce::Justification::centred, true);
+            auto valueRow = inner.removeFromTop (juce::jmin (120, inner.getHeight() - 40));
+            text (g, items[i].value, valueRow, 80.0f, t.text, juce::Justification::centred, true);
 
             if (items[i].unit.isNotEmpty())
-                text (g, items[i].unit, inner.removeFromTop (18), 12.0f, t.textDim, juce::Justification::centred, true);
+                text (g, items[i].unit, inner.removeFromTop (22), 14.0f, t.textDim, juce::Justification::centred, true);
             if (items[i].sub.isNotEmpty())
-                text (g, items[i].sub, inner.removeFromTop (16), 11.0f, t.textMute, juce::Justification::centred);
+                text (g, items[i].sub, inner.removeFromTop (20), 13.0f, t.textMute, juce::Justification::centred);
         }
     }
 }
@@ -456,10 +457,10 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
     const auto t = theme();
     auto area = r.reduced (pad, 0);
 
-    auto head = area.removeFromTop (28);
-    text (g, ar (u8"الستيمات"), head.removeFromRight (72), 12.0f, t.text, juce::Justification::centredRight, true);
+    auto head = area.removeFromTop (30);
+    text (g, ar (u8"الستيمات"), head.removeFromRight (86), 14.0f, t.text, juce::Justification::centredRight, true);
 
-    const int rowH = juce::jmin (76, juce::jmax (58, area.getHeight() / 4));
+    const int rowH = juce::jmin (88, juce::jmax (66, area.getHeight() / 4));
 
     for (int i = 0; i < StemSeparator::numStems; ++i)
     {
@@ -468,15 +469,15 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         g.fillRect (row.getX(), row.getY(), row.getWidth(), 1);
 
         auto inner = row.reduced (0, 8);
-        auto nameArea = inner.removeFromRight (66);
-        auto handle = inner.removeFromLeft (136);
+        auto nameArea = inner.removeFromRight (84);
+        auto handle = inner.removeFromLeft (150);
 
         g.setColour (t.wave[i]);
         g.fillRoundedRectangle ((float) row.getRight() - 1.0f, (float) row.getCentreY() - 14.0f, 3.0f, 28.0f, 2.0f);
-        text (g, ar (StemSeparator::stemNameAr (i)), nameArea, 14.0f, t.text, juce::Justification::centredRight, true);
+        text (g, ar (StemSeparator::stemNameAr (i)), nameArea, 15.0f, t.text, juce::Justification::centredRight, true);
 
         // play this stem
-        auto play = inner.removeFromLeft (36).withSizeKeepingCentre (30, 30);
+        auto play = inner.removeFromLeft (42).withSizeKeepingCentre (34, 34);
         stemPlayArea[i] = play;
         const bool thisOne = proc.isPlaying() && proc.previewStem() == i;
         g.setColour (thisOne ? t.accent : t.hair);
@@ -501,27 +502,29 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         inner.removeFromLeft (12);
 
         // mono / stereo, one cell each, and the choice is real
-        auto ms = inner.removeFromLeft (62).withSizeKeepingCentre (62, 20);
+        auto ms = inner.removeFromLeft (68).withSizeKeepingCentre (68, 22);
         msArea[i] = ms;
         g.setColour (t.panel);
         g.fillRoundedRectangle (ms.toFloat(), 4.0f);
         g.setColour (t.hair);
         g.drawRoundedRectangle (ms.toFloat().reduced (0.5f), 4.0f, 1.0f);
 
-        const bool mono = proc.stemMono (i);
+        const int fileCh = proc.stemFileChannels (i);
+        const bool mono = fileCh > 0 ? (fileCh == 1) : proc.stemMono (i);
+        const bool canChoose = proc.stemWidthAllowed();
         auto msL = ms.removeFromLeft (31);
         if (mono)
         {
             g.setColour (t.tabOn);
             g.fillRoundedRectangle (msL.toFloat().reduced (1.0f), 3.0f);
         }
-        text (g, "MONO", msL, 8.0f, mono ? t.text : t.textMute, juce::Justification::centred, true);
-        text (g, "STEREO", ms, 8.0f, mono ? t.textMute : t.text, juce::Justification::centred, true);
+        text (g, "MONO", msL, 9.5f, mono ? t.text : t.textMute, juce::Justification::centred, true);
+        text (g, "STEREO", ms, 9.5f, (! mono && canChoose) ? t.text : t.textMute, juce::Justification::centred, true);
 
         inner.removeFromLeft (12);
 
         // duration
-        text (g, mmss (proc.stemSeconds (i)), inner.removeFromLeft (42), 10.5f, t.textMute, juce::Justification::centredRight);
+        text (g, mmss (proc.stemSeconds (i)), inner.removeFromLeft (48), 12.0f, t.textMute, juce::Justification::centredRight);
 
         // the stem's own waveform
         auto wave = inner.withTrimmedLeft (12).withTrimmedRight (12);
@@ -677,8 +680,43 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
     const auto t = theme();
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
-    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"), r.reduced (pad, 0), 10.5f, t.textMute, juce::Justification::centredLeft);
-    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 10.5f, t.textMute, juce::Justification::centredRight);
+
+    auto inner = r.reduced (pad, 0);
+
+    // company block, at the reading end of the bar: the cherries from his own
+    // logo, unmodified, with the company name beside them and nothing under it
+    if (cherries.isValid())
+    {
+        const int h = juce::jmin (22, r.getHeight() - 8);
+        auto m = juce::Rectangle<float> (0.0f, 0.0f, 0.0f, (float) h);
+        m.setWidth (h * (float) cherries.getWidth() / (float) cherries.getHeight());
+        m.setX ((float) inner.getRight() - m.getWidth());
+        m.setY ((float) r.getY() + ((float) r.getHeight() - m.getHeight()) * 0.5f);
+        g.drawImage (cherries, m);
+
+        auto label = inner.withRight ((int) m.getX() - 8).withWidth (150);
+        text (g, "FRTS Audio Labs", label, 13.0f, t.textDim, juce::Justification::centredRight, true);
+        inner = inner.withRight ((int) m.getX() - 158);
+    }
+
+    // the update control sits in the footer, so it is always reachable
+    const juce::String checkLabel = ar (u8"تحقق من التحديث");
+    const int w = 156;
+    checkButton = juce::Rectangle<int> (inner.getRight() - w, r.getY() + 4, w, r.getHeight() - 9);
+    {
+        juce::Path cp;
+        cp.addRoundedRectangle (checkButton.toFloat(), 6.0f);
+        g.setColour (t.panel);
+        g.fillPath (cp);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (checkButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
+        text (g, checkLabel, checkButton, 12.5f, t.text, juce::Justification::centred, true);
+    }
+
+    text (g, "v" + juce::String (Processor::version) + " · VST3",
+          inner.withRight (checkButton.getX() - 14), 12.5f, t.textMute, juce::Justification::centredRight);
+    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"),
+          inner.withRight (checkButton.getX() - 120), 11.5f, t.textMute, juce::Justification::centredLeft);
 }
 
 void Editor::resized() {}
@@ -701,6 +739,13 @@ void Editor::mouseExit (const juce::MouseEvent&)
 void Editor::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.getPosition();
+
+    if (checkButton.contains (p))
+    {
+        proc.checkForUpdate();
+        repaint();
+        return;
+    }
 
     if (updateButton.contains (p))
     {

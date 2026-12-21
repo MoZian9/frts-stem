@@ -4,6 +4,16 @@ Bimbo Stem - VST3 plugin, FRTS Audio Labs. Windows x64.
 
 - Loads in the host, the kiraz window in dark and light, tempo and key detection,
   file drop, recording from the host, four-stem separation, drag-out, updates.
+- A stem row plays its own audio: the play control in the row starts and stops
+  that stem and the row carries its play position. The same row drags out the
+  file it plays.
+- A stem's width follows the source: a stereo source gives stereo stems, and the
+  MONO/STEREO cell writes a genuinely single-channel file when set to mono. A
+  mono source stays mono and the cell is disabled, because there is no second
+  channel to invent. The row reads the width back from the written file, so it
+  cannot show one width while handing over another.
+- The tabs select work, not layout: stems only separates without the tempo/key
+  analysis, tempo and key analyses without separating, both does both.
 - The model is HTDemucs (int8, ONNX Runtime, CPU) and it emits its stems in the
   order drums, bass, other, vocals; the plugin reads that order from the model's
   sidecar and maps each stem to its own row.

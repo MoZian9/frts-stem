@@ -68,14 +68,18 @@ try {
   if (-not $cidText) { throw "moduleinfo.json carries no class id" }
   Write-Host "class: $($info.classes[0].name) $cidText"
 
-  function Guid-Bytes([string]$text) {
-    $g = [Guid]::Parse($text)
-    return $g.ToByteArray()
+  # The class id in moduleinfo.json is the TUID written as hex, in memory order.
+  # Parsing it as a Guid would byte-swap the first three fields and ask the factory
+  # for a class that does not exist, which comes back as E_NOINTERFACE and looks
+  # like a broken plugin. The IComponent iid is a COM GUID, so that one goes
+  # through Guid.ToByteArray(), which is the same memory order.
+  if ($cidText -match '^[0-9a-fA-F]{32}$') {
+    $cid = [Convert]::FromHexString($cidText)
+  } else {
+    $cid = ([Guid]::Parse($cidText)).ToByteArray()
   }
 
-  # IComponent::iid, from the VST3 SDK (pluginterfaces/vst/ivstcomponent.h)
-  $cid = Guid-Bytes $cidText
-  $iid = Guid-Bytes "E831FF31-F435-11D2-B11B-00C04F8EBA04"
+  $iid = ([Guid]::Parse("E831FF31-F435-11D2-B11B-00C04F8EBA04")).ToByteArray()
 
   $cidPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($cid.Length)
   $iidPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($iid.Length)

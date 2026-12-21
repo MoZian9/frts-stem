@@ -11,6 +11,7 @@ struct Analysis
     int    keyIndex = 0;             // 0 = C .. 11 = B
     bool   minor = false;
     float  keyConfidence = 0.0f;     // 0..1
+    float  tuningCents = 0.0f;
     bool   valid = false;
 };
 

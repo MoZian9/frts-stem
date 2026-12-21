@@ -2,11 +2,14 @@
 #include <cmath>
 #include <algorithm>
 #include <complex>
+#include <vector>
 
 namespace frts
 {
 namespace
 {
+    constexpr double kPi = 3.14159265358979323846;
+
     // ---------------------------------------------------------------- FFT
     void fft (std::vector<std::complex<float>>& a)
     {
@@ -20,7 +23,7 @@ namespace
         }
         for (std::size_t len = 2; len <= n; len <<= 1)
         {
-            const float ang = -2.0f * 3.14159265358979323846f / (float) len;
+            const float ang = (float) (-2.0 * kPi / (double) len);
             const std::complex<float> wl (std::cos (ang), std::sin (ang));
             for (std::size_t i = 0; i < n; i += len)
             {
@@ -38,154 +41,307 @@ namespace
     }
 
     // --------------------------------------------------- onset envelope
-    // half-wave rectified energy difference per hop, normalised to 0..1
-    std::vector<float> onsetEnvelope (const float* x, std::size_t n, double sr,
-                                      int frame, int hop, double& hopRate)
+    // Spectral flux: how much the log spectrum grew since the last frame. This
+    // reacts to any new note, drum or chord, where a plain energy difference
+    // mostly reacts to the loudest thing in the mix.
+    struct Envelope { std::vector<float> env; double hopRate = 0.0; };
+
+    Envelope onsetEnvelope (const float* x, std::size_t n, double sr)
     {
-        std::vector<float> env;
-        if (n < (std::size_t) frame) { hopRate = 0.0; return env; }
-        std::vector<float> energy;
-        for (std::size_t pos = 0; pos + frame <= n; pos += hop)
+        Envelope r;
+        const int frame = 2048, hop = 512;
+        if (n < (std::size_t) frame || sr <= 0.0) return r;
+
+        std::vector<float> win ((std::size_t) frame);
+        for (int i = 0; i < frame; ++i)
+            win[(std::size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / (frame - 1)));
+
+        const int kLo = std::max (1, (int) std::floor (30.0 * (double) frame / sr));
+        const int kHi = std::min (frame / 2 - 1, (int) std::ceil (16000.0 * (double) frame / sr));
+        if (kHi <= kLo) return r;
+
+        std::vector<std::complex<float>> buf ((std::size_t) frame);
+        std::vector<float> prev ((std::size_t) frame / 2, 0.0f), cur ((std::size_t) frame / 2, 0.0f);
+        std::vector<float> flux;
+        bool first = true;
+
+        for (std::size_t pos = 0; pos + (std::size_t) frame <= n; pos += (std::size_t) hop)
         {
-            double e = 0.0;
-            for (int i = 0; i < frame; ++i) e += (double) x[pos + i] * x[pos + i];
-            energy.push_back ((float) std::log (1.0 + 1000.0 * e / frame));
+            for (int i = 0; i < frame; ++i)
+                buf[(std::size_t) i] = std::complex<float> (x[pos + (std::size_t) i] * win[(std::size_t) i], 0.0f);
+            fft (buf);
+
+            float s = 0.0f;
+            for (int k = kLo; k <= kHi; ++k)
+            {
+                const float m = std::log1p (1000.0f * std::abs (buf[(std::size_t) k]));
+                cur[(std::size_t) k] = m;
+                if (! first) s += std::max (0.0f, m - prev[(std::size_t) k]);
+            }
+            std::swap (cur, prev);
+            if (! first) flux.push_back (s);
+            first = false;
         }
-        env.resize (energy.size(), 0.0f);
-        for (std::size_t i = 1; i < energy.size(); ++i)
-            env[i] = std::max (0.0f, energy[i] - energy[i - 1]);
+
+        if (flux.empty()) return r;
+
+        double mean = 0.0;
+        for (auto v : flux) mean += (double) v;
+        mean /= (double) flux.size();
 
         float mx = 0.0f;
-        for (auto v : env) mx = std::max (mx, v);
-        if (mx > 0.0f) for (auto& v : env) v /= mx;
-        hopRate = sr / (double) hop;
-        return env;
+        for (auto& v : flux) { v = (float) std::max (0.0, (double) v - mean); mx = std::max (mx, v); }
+        if (mx > 0.0f) for (auto& v : flux) v /= mx;
+
+        r.env = std::move (flux);
+        r.hopRate = sr / (double) hop;
+        return r;
     }
 
-    double estimateTempo (const std::vector<float>& env, double hopRate)
+    double acAt (const std::vector<double>& ac, double lag)
     {
-        if (env.size() < 16 || hopRate <= 0.0) return 0.0;
+        if (lag < 1.0 || lag >= (double) ac.size() - 1.0) return 0.0;
+        const int i = (int) lag;
+        const double f = lag - (double) i;
+        return ac[(std::size_t) i] * (1.0 - f) + ac[(std::size_t) i + 1] * f;
+    }
 
-        // remove the local mean so the autocorrelation is not dominated by loudness
-        std::vector<float> x (env.size(), 0.0f);
-        const int w = 8;
-        for (std::size_t i = 0; i < env.size(); ++i)
-        {
-            float s = 0.0f; int c = 0;
-            for (int k = -w; k <= w; ++k)
-            {
-                const long j = (long) i + k;
-                if (j >= 0 && j < (long) env.size()) { s += env[(std::size_t) j]; ++c; }
-            }
-            x[i] = env[i] - s / (float) std::max (1, c);
-        }
+    double beatCoverage (const std::vector<float>& env, double hopRate, double bpm,
+                         const std::vector<int>& onsets);
 
-        const double minBpm = 60.0, maxBpm = 200.0;
-        const int minLag = std::max (2, (int) std::floor (hopRate * 60.0 / maxBpm));
-        const int maxLag = std::min ((int) x.size() / 2, (int) std::ceil (hopRate * 60.0 / minBpm));
-        if (maxLag <= minLag) return 0.0;
+    double beatCoverage (const std::vector<float>& env, double hopRate, double bpm,
+                         const std::vector<int>& onsets);
+
+    // Tempo: every real peak of the onset autocorrelation is a candidate, each
+    // is tried at its own octave, its half and its double, and the winner is
+    // the one whose beat grid actually explains the onsets. A single global
+    // peak is not enough: a two-hit bar correlates just as well as the beat.
+    double estimateTempo (const std::vector<float>& env, double hopRate, float& conf)
+    {
+        conf = 0.0f;
+        const int N = (int) env.size();
+        if (N < 64 || hopRate <= 0.0) return 0.0;
+
+        std::vector<double> x ((std::size_t) N);
+        double z = 0.0;
+        for (int i = 0; i < N; ++i) { x[(std::size_t) i] = (double) env[(std::size_t) i]; z += x[(std::size_t) i] * x[(std::size_t) i]; }
+        if (z <= 1e-12) return 0.0;
+
+        const int minLag = std::max (2, (int) std::floor (hopRate * 60.0 / 220.0));
+        const int maxLag = std::min (N / 2, (int) std::ceil (hopRate * 60.0 / 40.0));
+        if (maxLag <= minLag + 2) return 0.0;
 
         std::vector<double> ac ((std::size_t) maxLag + 2, 0.0);
         for (int lag = minLag; lag <= maxLag + 1; ++lag)
         {
             double s = 0.0;
-            for (std::size_t i = 0; i + (std::size_t) lag < x.size(); ++i)
-                s += (double) x[i] * x[i + (std::size_t) lag];
-            ac[(std::size_t) lag] = s;
+            for (int i = 0; i + lag < N; ++i) s += x[(std::size_t) i] * x[(std::size_t) i + lag];
+            ac[(std::size_t) lag] = s / (double) (N - lag);
         }
+        const double scale = z / (double) N;
+        for (auto& v : ac) v /= scale;
 
-        // normalise by the zero lag so scores are comparable
-        double z = 0.0;
-        for (auto v : x) z += (double) v * v;
-        if (z <= 1e-12) return 0.0;
-        for (auto& v : ac) v /= z;
-
-        // a tempo needs support at its own lag and at twice the lag
-        int bestLag = 0; double best = -1e9;
-        for (int lag = minLag; lag <= maxLag; ++lag)
+        // peaks of the autocorrelation, strongest first
+        struct Peak { double bpm, ac; };
+        std::vector<Peak> peaks;
+        for (int lag = minLag + 1; lag <= maxLag; ++lag)
         {
-            double score = ac[(std::size_t) lag];
-            const int twice = lag * 2;
-            if (twice <= maxLag) score += 0.5 * ac[(std::size_t) twice];
-            const int half = lag / 2;
-            if (lag % 2 == 0 && half >= minLag) score += 0.25 * ac[(std::size_t) half];
-            if (score > best) { best = score; bestLag = lag; }
+            const double v = ac[(std::size_t) lag];
+            if (v <= 0.0 || v < ac[(std::size_t) lag - 1] || v < ac[(std::size_t) lag + 1]) continue;
+            // parabolic refinement of the lag
+            double fine = (double) lag;
+            const double y0 = ac[(std::size_t) lag - 1], y1 = v, y2 = ac[(std::size_t) lag + 1];
+            const double den = y0 - 2.0 * y1 + y2;
+            if (std::abs (den) > 1e-12) fine += 0.5 * (y0 - y2) / den;
+            if (fine < 1.0) continue;
+            peaks.push_back ({ 60.0 * hopRate / fine, v });
         }
-        if (bestLag <= 0) return 0.0;
+        if (peaks.empty()) return 0.0;
 
-        // parabolic refinement around the peak
-        double lag = bestLag;
-        if (bestLag > minLag && bestLag < maxLag)
-        {
-            const double y0 = ac[(std::size_t) bestLag - 1], y1 = ac[(std::size_t) bestLag], y2 = ac[(std::size_t) bestLag + 1];
-            const double denom = (y0 - 2.0 * y1 + y2);
-            if (std::abs (denom) > 1e-12)
-                lag += 0.5 * (y0 - y2) / denom;
-        }
+        std::sort (peaks.begin(), peaks.end(), [] (const Peak& a, const Peak& b) { return a.ac > b.ac; });
+        if (peaks.size() > 12) peaks.resize (12);
 
-        double bpm = 60.0 * hopRate / lag;
-        while (bpm < 90.0)  bpm *= 2.0;
-        while (bpm > 175.0) bpm /= 2.0;
-        return bpm;
+        // onsets: local maxima standing clear of the floor
+        std::vector<int> onsets;
+        double mean = 0.0;
+        for (auto v : env) mean += (double) v;
+        mean /= (double) env.size();
+        for (int i = 1; i + 1 < N; ++i)
+            if (env[(std::size_t) i] > 0.25f && env[(std::size_t) i] >= env[(std::size_t) i - 1]
+                && env[(std::size_t) i] >= env[(std::size_t) i + 1] && env[(std::size_t) i] > 2.0 * mean)
+                onsets.push_back (i);
+        if (onsets.size() < 8) return 0.0;
+
+        struct Cand { double bpm, score; };
+        std::vector<Cand> cands;
+        for (const auto& p : peaks)
+            for (double mult : { 0.5, 1.0, 2.0 })
+            {
+                const double cand = p.bpm * mult;
+                if (cand < 50.0 || cand > 200.0) continue;
+                double sc = beatCoverage (env, hopRate, cand, onsets);
+                if (sc <= 0.0) continue;
+                sc *= std::exp (-0.5 * std::pow (std::log2 (cand / 118.0) / 0.6, 2.0));
+                cands.push_back ({ cand, sc });
+            }
+        if (cands.empty()) return 0.0;
+
+        std::sort (cands.begin(), cands.end(), [] (const Cand& a, const Cand& b) { return a.score > b.score; });
+
+        double second = 0.0;
+        for (const auto& c : cands)
+            if (std::abs (std::log2 (c.bpm / cands.front().bpm)) > 0.05) { second = c.score; break; }
+
+        const double bestScore = cands.front().score;
+        const double margin = bestScore > 1e-9 ? std::min (1.0, std::max (0.0, (bestScore - second) / bestScore / 0.25)) : 0.0;
+        conf = (float) std::min (1.0, std::max (0.0, 0.35 * std::min (1.0, bestScore) + 0.65 * margin));
+
+        return cands.front().bpm;
     }
 
-    float tempoConfidenceOf (const std::vector<float>& env, double hopRate, double bpm)
+    // How well a candidate tempo's beat grid explains the detected onsets:
+    // how many beats land on an onset (precision) and how many onsets get a
+    // beat (recall), as an F measure. Precision alone always prefers half
+    // tempo, recall alone always prefers double, so the truth is where both
+    // are high.
+    double beatCoverage (const std::vector<float>& env, double hopRate, double bpm,
+                         const std::vector<int>& onsets)
     {
-        if (bpm <= 0.0 || env.size() < 32 || hopRate <= 0.0) return 0.0f;
-        const double lag = 60.0 * hopRate / bpm;
-        double s = 0.0, z = 0.0;
-        for (std::size_t i = 0; i + (std::size_t) lag + 1 < env.size(); ++i)
+        if (bpm <= 0.0 || hopRate <= 0.0 || onsets.empty()) return 0.0;
+        const double period = 60.0 * hopRate / bpm;
+        if (period < 2.0) return 0.0;
+
+        const int phases = (int) std::ceil (period);
+        double best = 0.0;
+
+        for (int ph = 0; ph < phases; ++ph)
         {
-            s += (double) env[i] * env[i + (std::size_t) lag];
-            z += (double) env[i] * env[i];
+            int beats = 0, beatsOnOnset = 0, onsetsOnBeat = 0;
+
+            std::vector<int> beatFrames;
+            for (double at = (double) ph; at + 0.5 < (double) env.size(); at += period)
+            {
+                beatFrames.push_back ((int) (at + 0.5));
+                ++beats;
+            }
+            if (beats < 4) continue;
+
+            for (int bf : beatFrames)
+                for (int o : onsets)
+                    if (std::abs (o - bf) <= 1) { ++beatsOnOnset; break; }
+
+            for (int o : onsets)
+            {
+                for (int bf : beatFrames)
+                    if (std::abs (o - bf) <= 1) { ++onsetsOnBeat; break; }
+            }
+
+            const double precision = (double) beatsOnOnset / (double) beats;
+            const double recall = (double) onsetsOnBeat / (double) onsets.size();
+            if (precision + recall <= 1e-9) continue;
+            best = std::max (best, 2.0 * precision * recall / (precision + recall));
         }
-        if (z <= 1e-9) return 0.0f;
-        return (float) std::min (1.0, std::max (0.0, s / z));
+        return best;
     }
 
     // ------------------------------------------------------------ chroma
-    void chromaOf (const float* x, std::size_t n, double sr, double chroma[12])
+    // A pitch-class histogram with the recording's tuning measured first: a
+    // track sitting 20 cents flat otherwise smears every note into two bins.
+    void chromaOf (const float* x, std::size_t n, double sr, double chroma[12], double& tuningCents)
     {
         for (int i = 0; i < 12; ++i) chroma[i] = 0.0;
+        tuningCents = 0.0;
 
-        const int frame = 8192;
-        const int hop = 4096;
-        if (n < (std::size_t) frame) return;
+        const int frame = 8192, hop = 4096;
+        if (n < (std::size_t) frame || sr <= 0.0) return;
 
-        std::vector<double> window ((std::size_t) frame);
+        std::vector<float> win ((std::size_t) frame);
         for (int i = 0; i < frame; ++i)
-            window[(std::size_t) i] = 0.5 - 0.5 * std::cos (2.0 * 3.14159265358979323846 * i / (frame - 1));
+            win[(std::size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / (frame - 1)));
 
+        const double fLo = 65.0, fHi = 2000.0;
+        const int bins = 36;                      // a third of a semitone each
+        std::vector<double> hist ((std::size_t) bins, 0.0);
         std::vector<std::complex<float>> buf ((std::size_t) frame);
-        int frames = 0;
 
-        for (std::size_t pos = 0; pos + frame <= n; pos += hop)
+        const std::size_t maxFrames = (std::size_t) (90.0 * sr / (double) hop);   // first 90 s is plenty
+        std::size_t used = 0;
+
+        for (std::size_t pos = 0; pos + (std::size_t) frame <= n && used < maxFrames; pos += (std::size_t) hop, ++used)
         {
             for (int i = 0; i < frame; ++i)
-                buf[(std::size_t) i] = std::complex<float> ((float) (x[pos + i] * window[(std::size_t) i]), 0.0f);
+                buf[(std::size_t) i] = std::complex<float> (x[pos + (std::size_t) i] * win[(std::size_t) i], 0.0f);
             fft (buf);
 
-            for (int k = 1; k < frame / 2; ++k)
+            const int kLo = std::max (1, (int) std::floor (fLo * (double) frame / sr));
+            const int kHi = std::min (frame / 2 - 1, (int) std::ceil (fHi * (double) frame / sr));
+
+            // log magnitude, and every frame carries the same weight, so a loud
+            // chorus cannot outvote a quiet verse and a loud low note cannot
+            // outvote the chord above it
+            double frameSum = 0.0;
+            std::vector<double> vals ((std::size_t) (kHi - kLo + 1), 0.0);
+            for (int k = kLo; k <= kHi; ++k)
+            {
+                const double m = std::log1p (1000.0 * (double) std::abs (buf[(std::size_t) k]));
+                vals[(std::size_t) (k - kLo)] = m;
+                frameSum += m;
+            }
+            if (frameSum <= 1e-9) continue;
+
+            for (int k = kLo; k <= kHi; ++k)
             {
                 const double f = (double) k * sr / (double) frame;
-                if (f < 55.0 || f > 2000.0) continue;
-                const double mag = std::abs (buf[(std::size_t) k]);
+                if (f < fLo || f > fHi) continue;
+                const double mag = vals[(std::size_t) (k - kLo)] / frameSum;
                 if (mag <= 0.0) continue;
-                const double midi = 69.0 + 12.0 * std::log2 (f / 440.0);
-                const int pc = ((int) std::llround (midi)) % 12;
-                chroma[(pc + 12) % 12] += mag;
-            }
-            ++frames;
-        }
-        if (frames == 0) return;
 
+                const double midi = 69.0 + 12.0 * std::log2 (f / 440.0);
+                const double slot = midi * 3.0;              // three bins per semitone
+                const double base = std::floor (slot);
+                const double frac = slot - base;
+                const int b0 = ((int) base % bins + bins) % bins;
+                const int b1 = (b0 + 1) % bins;
+                hist[(std::size_t) b0] += mag * (1.0 - frac);
+                hist[(std::size_t) b1] += mag * frac;
+            }
+        }
+
+        double total = 0.0;
+        for (auto v : hist) total += v;
+        if (total <= 1e-12) return;
+
+        // pick the tuning offset that makes the 12 pitch classes sharpest
+        double bestScore = -1.0;
+        int bestShift = 0;
+        for (int shift = 0; shift < 3; ++shift)          // 0 .. 66 cents, i.e. -33 .. +33 around zero
+        {
+            double fold[12] = { 0 };
+            for (int b = 0; b < bins; ++b)
+                fold[(((b - shift) / 3) % 12 + 12) % 12] += hist[(std::size_t) b];
+            double s2 = 0.0, s1 = 0.0;
+            for (int i = 0; i < 12; ++i) { s2 += fold[i] * fold[i]; s1 += fold[i]; }
+            const double score = s1 > 0.0 ? s2 / (s1 * s1) : 0.0;
+            if (score > bestScore) { bestScore = score; bestShift = shift; }
+        }
+
+        for (int b = 0; b < bins; ++b)
+            chroma[(((b - bestShift) / 3) % 12 + 12) % 12] += hist[(std::size_t) b];
+
+        // a shift of one third-tone bin is a third of a semitone: 33.3 cents
+        const int signedShift = bestShift > 1 ? bestShift - 3 : bestShift;
+        tuningCents = (double) signedShift * (100.0 / 3.0);
+
+        // compress, so one loud sustained note cannot own the profile
         double mx = 0.0;
-        for (int i = 0; i < 12; ++i) mx = std::max (mx, chroma[i]);
+        for (int i = 0; i < 12; ++i) { chroma[i] = std::sqrt (chroma[i]); mx = std::max (mx, chroma[i]); }
         if (mx > 0.0) for (int i = 0; i < 12; ++i) chroma[i] /= mx;
     }
 
     const double krumhanslMajor[12] = { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
     const double krumhanslMinor[12] = { 6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17 };
+    const double temperleyMajor[12] = { 5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0 };
+    const double temperleyMinor[12] = { 5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0 };
 
     double correlate (const double chroma[12], const double profile[12], int rotation)
     {
@@ -196,9 +352,8 @@ namespace
             const double y = profile[(i - rotation + 12) % 12];
             a += x; b += y; ab += x * y; aa += x * x; bb += y * y;
         }
-        const double n = 12.0;
-        const double num = ab - a * b / n;
-        const double den = std::sqrt ((aa - a * a / n) * (bb - b * b / n));
+        const double num = ab - a * b / 12.0;
+        const double den = std::sqrt ((aa - a * a / 12.0) * (bb - b * b / 12.0));
         return den > 1e-12 ? num / den : 0.0;
     }
 }
@@ -215,27 +370,35 @@ Analysis analyse (const float* mono, std::size_t numSamples, double sampleRate)
     Analysis r;
     if (mono == nullptr || numSamples == 0 || sampleRate <= 0.0) return r;
 
-    double hopRate = 0.0;
-    const auto env = onsetEnvelope (mono, numSamples, sampleRate, 1024, 512, hopRate);
-    const double bpm = estimateTempo (env, hopRate);
+    const auto env = onsetEnvelope (mono, numSamples, sampleRate);
+    float tempoConf = 0.0f;
+    const double bpm = estimateTempo (env.env, env.hopRate, tempoConf);
 
     double chroma[12];
-    chromaOf (mono, numSamples, sampleRate, chroma);
+    double tuning = 0.0;
+    chromaOf (mono, numSamples, sampleRate, chroma, tuning);
 
-    double best = -2.0; int bestKey = 0; bool bestMinor = false;
+    double best = -2.0, second = -2.0;
+    int bestKey = 0;
+    bool bestMinor = false;
+
     for (int rot = 0; rot < 12; ++rot)
     {
-        const double maj = correlate (chroma, krumhanslMajor, rot);
-        if (maj > best) { best = maj; bestKey = rot; bestMinor = false; }
-        const double min = correlate (chroma, krumhanslMinor, rot);
-        if (min > best) { best = min; bestKey = rot; bestMinor = true; }
+        for (int m = 0; m < 2; ++m)
+        {
+            const double score = 0.5 * (correlate (chroma, m ? krumhanslMinor : krumhanslMajor, rot)
+                                      + correlate (chroma, m ? temperleyMinor : temperleyMajor, rot));
+            if (score > best) { second = best; best = score; bestKey = rot; bestMinor = (m == 1); }
+            else if (score > second) second = score;
+        }
     }
 
     r.bpm = bpm;
-    r.tempoConfidence = tempoConfidenceOf (env, hopRate, bpm);
+    r.tempoConfidence = tempoConf;
     r.keyIndex = bestKey;
     r.minor = bestMinor;
-    r.keyConfidence = (float) std::min (1.0, std::max (0.0, best));
+    r.tuningCents = (float) tuning;
+    r.keyConfidence = (float) std::min (1.0, std::max (0.0, (best - second) / 0.12));
     r.valid = (bpm > 0.0);
     return r;
 }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.4.0 LANGUAGES C CXX)
+project(FRTSStem VERSION 1.4.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,7 +18,8 @@ FetchContent_Declare(JUCE
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_binary_data(FRTSAssets SOURCES
-    assets/mark.png)
+    assets/mark.png
+    assets/cherries.png)
 
 juce_add_plugin(FRTSStem
     COMPANY_NAME "FRTS Audio Labs"
@@ -27,7 +28,7 @@ juce_add_plugin(FRTSStem
     PLUGIN_CODE Fstm
     FORMATS VST3
     PRODUCT_NAME "Bimbo Stem"
-    VERSION 1.4.0
+    VERSION 1.4.1
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -104,7 +105,7 @@ target_compile_definitions(FRTSStem PRIVATE
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.4.0")
+    FRTS_VERSION="1.4.1")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets

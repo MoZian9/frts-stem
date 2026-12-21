@@ -75,9 +75,11 @@ public:
     bool  copyStem (int i, juce::AudioBuffer<float>& dest) const;
     void  copyStemPeaks (int i, std::vector<float>& dest) const;
     double stemSeconds (int i) const;
+    int stemFileChannels (int i);            // width of the file on disk, 0 if not written yet
     juce::String separationError() const;
 
     // mono/stereo per row: vocals and bass start mono, drums and other stereo
+    bool stemWidthAllowed() const { return sourceChannels.load() > 1; }
     bool stemMono (int i) const { return monoStem[(size_t) juce::jlimit (0, 3, i)].load(); }
     void setStemMono (int i, bool mono);
 
@@ -104,6 +106,7 @@ public:
     // theme: 0 = follow the system, 1 = dark, 2 = light
     std::atomic<int> themeChoice { 0 };
     std::atomic<int> activeTab { 0 };
+    std::atomic<int> sourceChannels { 2 };   // width of the loaded file: 1 or 2
 
     // ---- updates ----------------------------------------------------------
     enum UpdateState { updateIdle = 0, updateAvailable = 1, updateDownloading = 2,

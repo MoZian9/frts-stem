@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.4.0"
+  VERSION: "1.4.1"
 
 jobs:
   build:
@@ -157,10 +157,9 @@ jobs:
         run: |
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Loads in a host scanner: the module imports nothing but Windows, the VC++ runtime is linked statically and ONNX Runtime is opened from the plugin folder by full path instead of being imported. Plain VST3 effect, one main bus of the same width in and out, mono through 7.1, fixed window that follows the host scale. Stems land in the right rows (the model emits drums, bass, other, vocals), files longer than a minute load in full, mono/stereo per stem is real, recording from the host works, the tabs change what is on screen, and updates install through the setup program instead of writing into Program Files."
+          if (-not $?) {
+            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Stem rows play. Each separated stem has its own play control in its row, it plays inside the plugin with the position moving on that row's waveform, and the same row drags out as rendered audio. The tabs now change the work, not just the drawing: stems only runs the separation with no tempo or key, tempo and key runs the analysis with no separation, both runs both. Tempo and key detection are rebuilt: the tempo comes from every peak of the onset autocorrelation scored against how well its beat grid explains the onsets, and the key from a chromagram with the recording's tuning measured first. Load fix from 1.3.0 and the self-update check every five minutes from 1.4.0 are unchanged."
           }
-          Copy-Item "build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3" "installer\Output\BimboStem-$env:VERSION.vst3"
           gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 
       - name: Sign the update manifest

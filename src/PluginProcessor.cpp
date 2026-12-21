@@ -1,3 +1,4 @@
+#include "dsp/StemWidth.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <juce_core/juce_core.h>
@@ -59,12 +60,12 @@ Processor::Processor()
 {
     formats.registerBasicFormats();
 
-    // vocals and bass start mono, drums and other stereo
+    // the model produces stereo stems, so every row starts stereo; a mono
+    // source file turns them all mono on load
     for (int i = 0; i < StemSeparator::numStems; ++i)
     {
-        const bool mono = (i == 0 || i == 2);
-        monoStem[(size_t) i] = mono;
-        stemWavMono[(size_t) i] = mono;
+        monoStem[(size_t) i] = false;
+        stemWavMono[(size_t) i] = false;
     }
 
     Updater::settleOnStart();
@@ -354,6 +355,10 @@ double Processor::stemSeconds (int i) const
 void Processor::setStemMono (int i, bool mono)
 {
     const int idx = juce::jlimit (0, 3, i);
+
+    if (! frts::stemWidthChoiceAllowed (sourceChannels.load()))
+        mono = true;
+
     if (monoStem[(size_t) idx].load() == mono)
         return;
 
@@ -383,13 +388,23 @@ void Processor::exportStemToDisk (int i, bool mono)
                                   + "_" + StemSeparator::stemName (i) + ".wav";
     auto f = dir.getChildFile (stemName);
 
-    if (mono && buf.getNumChannels() > 1)
+    const int wantChannels = frts::stemChannelsFor (sourceChannels.load(), mono);
+
+    if (wantChannels == 1 && buf.getNumChannels() > 1)
     {
         juce::AudioBuffer<float> m (1, buf.getNumSamples());
         m.copyFrom (0, 0, buf, 0, 0, buf.getNumSamples());
         m.addFrom (0, 0, buf, 1, 0, buf.getNumSamples());
         m.applyGain (0, 0, m.getNumSamples(), 0.5f);
         writeWav (f, m, sr);
+    }
+    else if (wantChannels == 2 && buf.getNumChannels() == 1)
+    {
+        // a stereo request on a one-channel buffer: duplicate, never invent
+        juce::AudioBuffer<float> st (2, buf.getNumSamples());
+        st.copyFrom (0, 0, buf, 0, 0, buf.getNumSamples());
+        st.copyFrom (1, 0, buf, 0, 0, buf.getNumSamples());
+        writeWav (f, st, sr);
     }
     else
     {
@@ -398,6 +413,23 @@ void Processor::exportStemToDisk (int i, bool mono)
 
     stemWav[(size_t) i] = f;
     stemWavMono[(size_t) i] = mono;
+}
+
+int Processor::stemFileChannels (int i)
+{
+    const int idx = juce::jlimit (0, 3, i);
+    const auto f = stemWavFile (idx);
+
+    if (! f.existsAsFile())
+        return 0;
+
+    juce::AudioFormatReader* r = formats.createReaderFor (f);
+    if (r == nullptr)
+        return 0;
+
+    const int ch = (int) r->numChannels;
+    delete r;
+    return ch;
 }
 
 juce::File Processor::stemWavFile (int i)
@@ -495,6 +527,15 @@ void Processor::loadFile (const juce::File& file)
         return;
 
     const int channels = juce::jlimit (1, 2, (int) r->numChannels);
+    sourceChannels = channels;
+
+    // a mono source cannot give stereo stems: the choice follows the file
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+    {
+        monoStem[(size_t) i] = (channels == 1);
+        stemWavMono[(size_t) i] = (channels == 1);
+        stemWav[(size_t) i] = {};
+    }
     const auto capFrames = (juce::int64) std::floor (maxSeconds * r->sampleRate);
     const bool cut = r->lengthInSamples > capFrames;
     const int len = (int) juce::jmin (capFrames, r->lengthInSamples);
