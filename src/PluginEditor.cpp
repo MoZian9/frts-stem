@@ -498,11 +498,26 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
     auto head = area.removeFromTop (30);
     text (g, ar (u8"الستيمات"), head.removeFromRight (86), 14.0f, t.text, juce::Justification::centredRight, true);
 
-    const int rowH = juce::jmin (88, juce::jmax (66, area.getHeight() / 4));
+    // the list scrolls under the header and the loaded-track row when it does
+    // not fit, and shows no scrollbar when it does
+    listArea = area;
+    const int rowH = 88;
+    const int contentH = rowH * StemSeparator::numStems;
+
+    const int maxScroll = juce::jmax (0, contentH - listArea.getHeight());
+    scrollY = juce::jlimit (0, maxScroll, scrollY);
+
+    g.saveState();
+    g.reduceClipRegion (listArea);
 
     for (int i = 0; i < StemSeparator::numStems; ++i)
     {
-        auto row = area.removeFromTop (rowH);
+        auto row = juce::Rectangle<int> (listArea.getX(), listArea.getY() + i * rowH - scrollY,
+                                         listArea.getWidth(), rowH);
+
+        if (row.getBottom() <= listArea.getY() || row.getY() >= listArea.getBottom())
+            continue;
+
         g.setColour (t.hair);
         g.fillRect (row.getX(), row.getY(), row.getWidth(), 1);
 
@@ -612,6 +627,28 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
                                (float) handleBox.getCentreY() - 5.0f + (float) gy * 4.0f, 2.0f, 2.0f);
 
         text (g, ar (u8"اسحب للبرنامج"), handleBox.withTrimmedRight (26), 11.5f, t.text, juce::Justification::centred, true);
+    }
+    }
+
+    g.restoreState();
+
+    // the scrollbar itself, only when there is something to scroll
+    scrollBar = {};
+    if (maxScroll > 0)
+    {
+        auto track = listArea.removeFromLeft (6).reduced (0, 2);
+        scrollBar = track;
+
+        g.setColour (t.hair);
+        g.fillRoundedRectangle (track.toFloat(), 3.0f);
+
+        const float visible = (float) listArea.getHeight() / (float) contentH;
+        const int thumbH = juce::jmax (28, (int) ((float) track.getHeight() * visible));
+        const int travel = track.getHeight() - thumbH;
+        const int thumbY = track.getY() + (maxScroll > 0 ? (int) ((float) travel * (float) scrollY / (float) maxScroll) : 0);
+
+        g.setColour (t.textDim.withAlpha (0.7f));
+        g.fillRoundedRectangle (juce::Rectangle<int> (track.getX(), thumbY, track.getWidth(), thumbH).toFloat(), 3.0f);
     }
 }
 
@@ -843,6 +880,23 @@ void Editor::mouseExit (const juce::MouseEvent&)
     if (hoverTheme != -1) { hoverTheme = -1; repaint(); }
 }
 
+void Editor::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    if (listArea.isEmpty())
+        return;
+
+    const int contentH = 88 * StemSeparator::numStems;
+    const int maxScroll = juce::jmax (0, contentH - listArea.getHeight());
+    if (maxScroll <= 0)
+        return;
+
+    const int step = juce::jmax (24, listArea.getHeight() / 3);
+    const int delta = (int) (-w.deltaY * (float) step * 2.0f);
+
+    scrollY = juce::jlimit (0, maxScroll, scrollY + delta);
+    repaint();
+}
+
 void Editor::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.getPosition();
@@ -856,7 +910,15 @@ void Editor::mouseDown (const juce::MouseEvent& e)
 
     if (infoOpen)
     {
-        if (clearButton.contains (p))
+        if (! scrollBar.isEmpty() && scrollBar.expanded (4, 0).contains (p))
+    {
+        scrollDrag = true;
+        scrollDragStartY = p.y;
+        scrollDragStartScroll = scrollY;
+        return;
+    }
+
+    if (clearButton.contains (p))
     {
         proc.clearAll();
         repaint();
@@ -933,6 +995,20 @@ void Editor::startDragOut (int stem)
 
 void Editor::mouseDrag (const juce::MouseEvent& e)
 {
+    if (scrollDrag)
+    {
+        const int contentH = 88 * StemSeparator::numStems;
+        const int maxScroll = juce::jmax (0, contentH - listArea.getHeight());
+        if (maxScroll > 0 && scrollBar.getHeight() > 0)
+        {
+            const float travel = (float) juce::jmax (1, scrollBar.getHeight() - 28);
+            const float moved = (float) (e.getPosition().y - scrollDragStartY);
+            scrollY = juce::jlimit (0, maxScroll, scrollDragStartScroll + (int) (moved / travel * (float) maxScroll));
+            repaint();
+        }
+        return;
+    }
+
     if (dragStem < 0)
         return;
 
@@ -947,6 +1023,7 @@ void Editor::mouseDrag (const juce::MouseEvent& e)
 void Editor::mouseUp (const juce::MouseEvent&)
 {
     dragStem = -1;
+    scrollDrag = false;
 }
 
 void Editor::openChooser()

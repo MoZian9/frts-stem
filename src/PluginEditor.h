@@ -16,6 +16,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -59,6 +60,11 @@ private:
     int hoverTheme = -1;
     bool infoOpen = false;
     bool resetConfirm = false;
+
+    int scrollY = 0;
+    juce::Rectangle<int> listArea, scrollBar;
+    bool scrollDrag = false;
+    int scrollDragStartY = 0, scrollDragStartScroll = 0;
     int dragStem = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
