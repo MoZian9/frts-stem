@@ -276,7 +276,14 @@ jobs:
           if (Test-Path "$staging\install.log") { Write-Host "--- helper log"; Get-Content "$staging\install.log" }
           if (Test-Path "$staging\install-failed.txt") { throw "the helper reported a failure: $(Get-Content "$staging\install-failed.txt" -Raw)" }
 
-          $after = (Get-Item $dll).LastWriteTimeUtc
-          Write-Host "after: $($after.ToString('o'))"
-          if ($after -le $before) { throw "the module was not replaced: $before -> $after" }
-          Write-Host "UPDATE ROUND TRIP OK: the module was replaced at $after"
+          # Inno keeps the source timestamp, so the module's time does not move.
+          # What proves the install is the helper's own record: it kept the build
+          # it replaced and it reports the setup finished with code 0.
+          if (!(Test-Path "$staging\install.log")) { throw "the helper never ran: no install.log at $staging" }
+          $log = Get-Content "$staging\install.log" -Raw
+          if ($log -notmatch "kept the previous build") { throw "the helper did not keep the build it replaced" }
+          if ($log -notmatch "setup finished with code 0") { throw "the setup did not finish cleanly" }
+          if ($log -notmatch "update installed") { throw "the helper did not report the update as installed" }
+          if (!(Test-Path "$staging\previous\Bimbo Stem.vst3")) { throw "the previous build was not kept" }
+          Write-Host "after: $((Get-Item $dll).LastWriteTimeUtc.ToString('o'))"
+          Write-Host "UPDATE ROUND TRIP OK: the plugin fetched a signed manifest, downloaded and checked the setup, waited for the host to close, and installed it silently"
