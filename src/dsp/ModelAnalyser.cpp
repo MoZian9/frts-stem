@@ -18,6 +18,7 @@ namespace
     constexpr int modelRate = 22050;
     constexpr int melBins = 128;
     constexpr int chunkFrames = 1500;     // the length the beat model was trained on
+    constexpr int chunkSamples = 661500;  // 30 s at the model rate, one mel block
     constexpr double fps = 50.0;
 
     // S-KEY's 24 labels, from the key map published with the model:
@@ -125,21 +126,36 @@ bool analyseWithModels (const juce::AudioBuffer<float>& mix, double sampleRate,
 
         const auto memInfo = Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault);
 
-        // ---- log mel front end
-        const std::array<int64_t, 2> audioShape { 1, (int64_t) len };
-        auto audioTensor = Ort::Value::CreateTensor<float> (memInfo, audio.data(), audio.size(),
-                                                            audioShape.data(), audioShape.size());
-
+        // ---- log mel front end, in 30 s blocks so a long file does not need a
+        // whole-file spectrogram in memory. The seams cost at most one repeated
+        // frame, which is a 20 ms offset and does not move a beat.
         const char* melIn[]  = { "audio" };
         const char* melOut[] = { "mel" };
-        auto melResult = melSession.Run (Ort::RunOptions { nullptr }, melIn, &audioTensor, 1, melOut, 1);
 
-        auto melInfo = melResult[0].GetTensorTypeAndShapeInfo();
-        const auto melShape = melInfo.GetShape();          // frames x 128
-        if (melShape.size() != 2 || melShape[1] != melBins) return false;
+        std::vector<float> melFrames;
+        int frames = 0;
 
-        const int frames = (int) melShape[0];
-        const float* melData = melResult[0].GetTensorData<float>();
+        for (int start = 0; start < len; start += chunkSamples)
+        {
+            const int count = juce::jmin (chunkSamples, len - start);
+
+            const std::array<int64_t, 2> audioShape { 1, (int64_t) count };
+            auto audioTensor = Ort::Value::CreateTensor<float> (memInfo, audio.data() + start, (size_t) count,
+                                                                audioShape.data(), audioShape.size());
+
+            auto melResult = melSession.Run (Ort::RunOptions { nullptr }, melIn, &audioTensor, 1, melOut, 1);
+
+            const auto melShape = melResult[0].GetTensorTypeAndShapeInfo().GetShape();   // frames x 128
+            if (melShape.size() != 2 || melShape[1] != melBins) return false;
+
+            const int got = (int) melShape[0];
+            const float* melData = melResult[0].GetTensorData<float>();
+            melFrames.insert (melFrames.end(), melData, melData + (size_t) got * melBins);
+            frames += got;
+        }
+
+        if (frames < 16) return false;
+        const float* melData = melFrames.data();
 
         // ---- beat and downbeat logits, in the model's own chunk length
         std::vector<float> beatLogits, downLogits;
@@ -190,32 +206,67 @@ bool analyseWithModels (const juce::AudioBuffer<float>& mix, double sampleRate,
         out.tempoConfidence = (float) juce::jlimit (0.0, 1.0, (double) beats.size() / (double) juce::jmax (1, frames) * 40.0);
         out.valid = true;
 
-        // ---- key
-        std::vector<float> norm = audio;
-        float peak = 0.0f;
-        for (float v : norm) peak = juce::jmax (peak, std::abs (v));
-        if (peak > 0.0f) for (auto& v : norm) v /= peak;
+        try
+        {
+        // ---- key: S-KEY wants a passage, not a moment. 120 s windows keep a long
+        // file out of one spectrogram and are averaged; a window shorter than 20 s
+        // is skipped because the model cannot run on it.
+        constexpr int keyWindow = modelRate * 120;
+        constexpr int keyMin    = modelRate * 20;
 
-        const std::array<int64_t, 2> kShape { 1, (int64_t) norm.size() };
-        auto kTensor = Ort::Value::CreateTensor<float> (memInfo, norm.data(), norm.size(),
-                                                        kShape.data(), kShape.size());
+        float keyProbs[24] = {};
+        int keyWindows = 0;
 
-        const char* keyIn[]  = { "audio" };
-        const char* keyOut[] = { "probs" };
-        auto keyResult = keySession.Run (Ort::RunOptions { nullptr }, keyIn, &kTensor, 1, keyOut, 1);
+        for (int start = 0; start < len; start += keyWindow)
+        {
+            const int count = juce::jmin (keyWindow, len - start);
+            if (count < keyMin) break;
 
-        const auto kInfo = keyResult[0].GetTensorTypeAndShapeInfo();
-        const auto probs = kInfo.GetShape();
-        const int classes = (int) probs[probs.size() - 1];
-        if (classes != 24) return true;      // tempo stands, key left at its default
+            std::vector<float> norm ((size_t) count);
+            std::memcpy (norm.data(), audio.data() + start, (size_t) count * sizeof (float));
+            float peak = 0.0f;
+            for (float v : norm) peak = juce::jmax (peak, std::abs (v));
+            if (peak > 0.0f) for (auto& v : norm) v /= peak;
 
-        const float* p = keyResult[0].GetTensorData<float>();
-        int best = 0;
-        for (int i = 1; i < classes; ++i) if (p[i] > p[best]) best = i;
+            const std::array<int64_t, 2> kShape { 1, (int64_t) count };
+            auto kTensor = Ort::Value::CreateTensor<float> (memInfo, norm.data(), norm.size(),
+                                                            kShape.data(), kShape.size());
 
-        out.keyIndex = semitoneOf (best);
-        out.minor = (best >= 12);
-        out.keyConfidence = juce::jlimit (0.0f, 1.0f, p[best]);
+            const char* keyIn[]  = { "audio" };
+            const char* keyOut[] = { "probs" };
+            auto keyResult = keySession.Run (Ort::RunOptions { nullptr }, keyIn, &kTensor, 1, keyOut, 1);
+
+            const auto probs = keyResult[0].GetTensorTypeAndShapeInfo().GetShape();
+            const int classes = (int) probs[probs.size() - 1];
+            if (classes != 24) continue;
+
+            const float* p = keyResult[0].GetTensorData<float>();
+            for (int i = 0; i < 24; ++i) keyProbs[i] += p[i];
+            ++keyWindows;
+        }
+
+        if (keyWindows > 0)
+        {
+            int best = 0;
+            float total = 0.0f;
+            for (int i = 0; i < 24; ++i)
+            {
+                total += keyProbs[i];
+                if (keyProbs[i] > keyProbs[best]) best = i;
+            }
+
+            out.keyIndex = semitoneOf (best);
+            out.minor = (best >= 12);
+            out.keyConfidence = total > 0.0f ? juce::jlimit (0.0f, 1.0f, keyProbs[best] / total) : 0.0f;
+        }
+
+        }
+        catch (const std::exception&)
+        {
+            // the key is a bonus here: a key model that cannot run on this file
+            // leaves the key empty and keeps the tempo
+        }
+
         return true;
     }
     catch (const std::exception&)
