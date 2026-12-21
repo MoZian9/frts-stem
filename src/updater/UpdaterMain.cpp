@@ -83,7 +83,7 @@ namespace
                                                nullptr, 0, nullptr, nullptr);
         std::string utf8 ((size_t) bytes, '\0');
         WideCharToMultiByte (CP_UTF8, 0, full.c_str(), (int) full.size(),
-                             utf8.data(), bytes, nullptr, nullptr);
+                             &utf8[0], bytes, nullptr, nullptr);
 
         DWORD written = 0;
         SetFilePointer (h, 0, nullptr, FILE_END);
@@ -125,7 +125,7 @@ namespace
         si.cb = sizeof (si);
         PROCESS_INFORMATION pi {};
 
-        if (! CreateProcessW (nullptr, mutableCmd.data(), nullptr, nullptr, FALSE,
+        if (! CreateProcessW (nullptr, &mutableCmd[0], nullptr, nullptr, FALSE,
                               CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
         {
             const DWORD err = GetLastError();
