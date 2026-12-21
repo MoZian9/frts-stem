@@ -16,7 +16,7 @@ namespace
     juce::File appDir()
     {
         return juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
-                 .getChildFile ("FRTS Stem");
+                 .getChildFile ("Bimbo Stem");
     }
 
     juce::File ownModule()

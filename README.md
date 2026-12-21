@@ -1,6 +1,6 @@
-# FRTS Stem
+# Bimbo Stem
 
-FRTS Stem - VST3 plugin. Windows x64.
+Bimbo Stem - VST3 plugin, FRTS Audio Labs. Windows x64.
 
 - Loads in the host, the kiraz window in dark and light, tempo and key detection,
   file drop, recording from the host, four-stem separation, drag-out, updates.

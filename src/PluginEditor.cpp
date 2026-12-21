@@ -109,7 +109,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.fillRect (juce::Rectangle<float> (m.getX(), (float) r.getBottom() - 2.0f, m.getWidth(), 2.0f));
 
         auto nameArea = juce::Rectangle<int> ((int) m.getX() - 190, r.getY(), 172, r.getHeight());
-        text (g, "FRTS Stem", nameArea, 17.0f, t.text, juce::Justification::centredRight, true);
+        text (g, "Bimbo Stem", nameArea, 17.0f, t.text, juce::Justification::centredRight, true);
     }
 
     // theme selector: follow / dark / light

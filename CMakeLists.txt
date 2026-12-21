@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.3.0 LANGUAGES C CXX)
+project(FRTSStem VERSION 1.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,13 +21,13 @@ juce_add_binary_data(FRTSAssets SOURCES
     assets/mark.png)
 
 juce_add_plugin(FRTSStem
-    COMPANY_NAME "FRTS"
-    BUNDLE_ID "com.frtsaudio.frtsstem"
+    COMPANY_NAME "FRTS Audio Labs"
+    BUNDLE_ID "com.frtsaudiolabs.bimbostem"
     PLUGIN_MANUFACTURER_CODE Frts
     PLUGIN_CODE Fstm
     FORMATS VST3
-    PRODUCT_NAME "FRTS Stem"
-    VERSION 1.3.0
+    PRODUCT_NAME "Bimbo Stem"
+    VERSION 1.4.0
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -85,7 +85,7 @@ endif()
 # update that needs elevation, and it is installed next to the data, not the plugin.
 if (WIN32)
     add_executable(FRTSStemUpdater src/updater/UpdaterMain.cpp)
-    set_target_properties(FRTSStemUpdater PROPERTIES WIN32_EXECUTABLE TRUE)
+    set_target_properties(FRTSStemUpdater PROPERTIES WIN32_EXECUTABLE TRUE OUTPUT_NAME "BimboStemUpdater")
     target_compile_definitions(FRTSStemUpdater PRIVATE UNICODE _UNICODE)
     target_link_libraries(FRTSStemUpdater PRIVATE shell32)
 endif()
@@ -104,7 +104,7 @@ target_compile_definitions(FRTSStem PRIVATE
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.3.0")
+    FRTS_VERSION="1.4.0")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets

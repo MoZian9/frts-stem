@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.3.0"
+  VERSION: "1.4.0"
 
 jobs:
   build:
@@ -36,7 +36,7 @@ jobs:
       - name: Check the module imports nothing but Windows
         shell: pwsh
         run: |
-          $module = "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3"
+          $module = "build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
           python tools/check_imports.py "$module"
           if ($LASTEXITCODE -ne 0) { throw "the module imports something that may not be on the user's machine" }
 
@@ -55,16 +55,16 @@ jobs:
       - name: Check the payload
         shell: pwsh
         run: |
-          $inner = "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win"
-          $module = Join-Path $inner "FRTS Stem.vst3"
+          $inner = "build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win"
+          $module = Join-Path $inner "Bimbo Stem.vst3"
           $ort = Join-Path $inner "onnxruntime.dll"
           if (!(Test-Path $module)) { throw "the plugin module is missing from the bundle: $module" }
           if (!(Test-Path $ort)) { throw "onnxruntime.dll is missing from the bundle: $ort" }
 
-          $updater = Get-ChildItem -Recurse build -Filter FRTSStemUpdater.exe | Select-Object -First 1
-          if ($null -eq $updater) { throw "FRTSStemUpdater.exe was not built" }
+          $updater = Get-ChildItem -Recurse build -Filter BimboStemUpdater.exe | Select-Object -First 1
+          if ($null -eq $updater) { throw "BimboStemUpdater.exe was not built" }
           New-Item -ItemType Directory -Force -Path installer\bin | Out-Null
-          Copy-Item $updater.FullName "installer\bin\FRTSStemUpdater.exe"
+          Copy-Item $updater.FullName "installer\bin\BimboStemUpdater.exe"
           Write-Host "updater: $($updater.FullName) ($($updater.Length) bytes)"
 
           Get-ChildItem -Recurse "build\FRTSStem_artefacts\Release\VST3" | Select-Object FullName, Length
@@ -80,19 +80,19 @@ jobs:
       - name: Test the installer
         shell: pwsh
         run: |
-          $setup = "installer\Output\FRTS-Stem-Setup-$env:VERSION.exe"
+          $setup = "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe"
           if (!(Test-Path $setup)) { throw "no setup was produced at $setup" }
           Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $target = "C:\Program Files\Common Files\VST3\FRTS\FRTS Stem.vst3\Contents\x86_64-win"
-          foreach ($f in @("FRTS Stem.vst3", "onnxruntime.dll")) {
+          $target = "C:\Program Files\Common Files\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win"
+          foreach ($f in @("Bimbo Stem.vst3", "onnxruntime.dll")) {
             $p = Join-Path $target $f
             if (!(Test-Path $p)) { throw "the installer did not put $f at $p" }
             Write-Host "installed: $p ($((Get-Item $p).Length) bytes)"
           }
-          $model = "C:\ProgramData\FRTS Stem\models\htdemucs_int8.onnx"
+          $model = "C:\ProgramData\Bimbo Stem\models\htdemucs_int8.onnx"
           if (!(Test-Path $model)) { throw "the model was not installed to $model" }
           Write-Host "installed: $model ($((Get-Item $model).Length) bytes)"
-          $updater = "C:\ProgramData\FRTS Stem\bin\FRTSStemUpdater.exe"
+          $updater = "C:\ProgramData\Bimbo Stem\bin\BimboStemUpdater.exe"
           if (!(Test-Path $updater)) { throw "the update helper was not installed to $updater" }
           Write-Host "installed: $updater ($((Get-Item $updater).Length) bytes)"
 
@@ -103,7 +103,7 @@ jobs:
           # own environment. Cubase does exactly this, and it is what put 1.0.x on the
           # blocklist. Nothing here may depend on the machine.
           $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
-          $dll = "C:\Program Files\Common Files\VST3\FRTS\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3"
+          $dll = "C:\Program Files\Common Files\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
           Add-Type @"
           using System; using System.Runtime.InteropServices;
           public static class Ldr {
@@ -136,11 +136,19 @@ jobs:
           Write-Host "loaded with no search path help, InitDll ok, factory at $factory, ExitDll ok"
           [Ldr]::FreeLibrary($h) | Out-Null
 
+      - name: Does the factory create an instance
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $module = "C:\Program Files\Common Files\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
+          $info = "C:\Program Files\Common Files\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\Resources\moduleinfo.json"
+          pwsh -File tools/validate_vst3.ps1 -Module "$module" -ModuleInfo "$info"
+
       - name: SHA-256
         shell: pwsh
         run: |
-          Get-FileHash -Algorithm SHA256 "installer\Output\FRTS-Stem-Setup-$env:VERSION.exe" | Format-List
-          Get-FileHash -Algorithm SHA256 "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3" | Format-List
+          Get-FileHash -Algorithm SHA256 "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" | Format-List
+          Get-FileHash -Algorithm SHA256 "build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3" | Format-List
 
       - name: Publish release assets
         shell: pwsh
@@ -150,10 +158,10 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "FRTS Stem $env:VERSION" --notes "Loads in a host scanner: the module imports nothing but Windows, the VC++ runtime is linked statically and ONNX Runtime is opened from the plugin folder by full path instead of being imported. Plain VST3 effect, one main bus of the same width in and out, mono through 7.1, fixed window that follows the host scale. Stems land in the right rows (the model emits drums, bass, other, vocals), files longer than a minute load in full, mono/stereo per stem is real, recording from the host works, the tabs change what is on screen, and updates install through the setup program instead of writing into Program Files."
+            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Loads in a host scanner: the module imports nothing but Windows, the VC++ runtime is linked statically and ONNX Runtime is opened from the plugin folder by full path instead of being imported. Plain VST3 effect, one main bus of the same width in and out, mono through 7.1, fixed window that follows the host scale. Stems land in the right rows (the model emits drums, bass, other, vocals), files longer than a minute load in full, mono/stereo per stem is real, recording from the host works, the tabs change what is on screen, and updates install through the setup program instead of writing into Program Files."
           }
-          Copy-Item "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3" "installer\Output\FRTSStem-$env:VERSION.vst3"
-          gh release upload $tag "installer\Output\FRTS-Stem-Setup-$env:VERSION.exe" "installer\Output\FRTSStem-$env:VERSION.vst3" --clobber
+          Copy-Item "build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3" "installer\Output\BimboStem-$env:VERSION.vst3"
+          gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 
       - name: Sign the update manifest
         shell: pwsh
@@ -164,7 +172,7 @@ jobs:
         run: |
           if (-not $env:FRTS_SIGNING_KEY) { throw "FRTS_SIGNING_KEY is not set on this repository" }
           python -m pip install --quiet cryptography
-          python tools/sign_manifest.py --version $env:VERSION --setup "installer\Output\FRTS-Stem-Setup-$env:VERSION.exe" --out update.json --base-url "https://github.com/MoZian9/frts-stem-releases/releases/download/v$env:VERSION"
+          python tools/sign_manifest.py --version $env:VERSION --setup "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" --out update.json --base-url "https://github.com/MoZian9/frts-stem-releases/releases/download/v$env:VERSION"
           if (!(Test-Path update.json)) { throw "no manifest was written" }
           Get-Content update.json
           gh release upload "v$env:VERSION" update.json --clobber

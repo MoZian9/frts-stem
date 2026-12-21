@@ -68,7 +68,7 @@ def main() -> int:
 
     payload = {
         "version": args.version,
-        "setup_url": f"{args.base_url}/FRTS-Stem-Setup-{args.version}.exe",
+        "setup_url": f"{args.base_url}/Bimbo-Stem-Setup-{args.version}.exe",
         "setup_sha256": hashlib.sha256(blob).hexdigest(),
         "setup_size": len(blob),
         # The setup carries the model. These stay empty until a model-only update
@@ -76,7 +76,7 @@ def main() -> int:
         "model_url": "https://huggingface.co/HRSadeghi/demucs-onnx/resolve/main/htdemucs_int8.onnx",
         "model_sha256": "",
         "model_size": 0,
-        "notes": f"FRTS Stem {args.version}",
+        "notes": f"Bimbo Stem {args.version}",
     }
 
     raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()

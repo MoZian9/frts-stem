@@ -25,7 +25,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "FRTS Stem"; }
+    const juce::String getName() const override { return "Bimbo Stem"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -117,7 +117,7 @@ public:
     void checkForUpdate();
     void dismissUpdate() { upState = updateIdle; }
 
-    static constexpr const char* version = "1.3.0";
+    static constexpr const char* version = "1.4.0";
 
 private:
     void analyseAsync();
