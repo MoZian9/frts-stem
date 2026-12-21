@@ -247,6 +247,60 @@ void Processor::cancelSeparation()
         stemState = noStems;
 }
 
+void Processor::clearAll()
+{
+    // stop first: nothing may read a buffer while it is being dropped
+    playing = false;
+    playPos = 0;
+    preview = -1;
+
+    cancelSeparation();
+    capturing = false;
+    analysisGen.fetch_add (1);
+    analysing = false;
+
+    if (worker && worker->joinable())
+        worker->join();
+
+    std::vector<juce::File> doomed;
+
+    {
+        const juce::ScopedLock sl (stemLock);
+
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+        {
+            if (stemWav[(size_t) i].existsAsFile())
+                doomed.push_back (stemWav[(size_t) i]);
+
+            stemWav[(size_t) i] = {};
+            stemPk[(size_t) i].clear();
+            stemSecs[(size_t) i] = 0.0;
+        }
+
+        stems = {};
+        stemState = noStems;
+        stemProgress = 0.0f;
+        stemError = {};
+
+        audio.setSize (0, 0);
+        audioRate = 44100.0;
+        peaks.clear();
+        analysis = Analysis();
+        truncated = false;
+        fileName = {};
+        sourceChannels = 2;
+    }
+
+    // the rendered stem files go with it, so nothing stale is left for a drag
+    for (const auto& f : doomed)
+        f.deleteFile();
+
+    computePeaks (audio, peaks);
+
+    if (auto* ed = getActiveEditor())
+        ed->repaint();
+}
+
 void Processor::ensureWorkForTab (int tab)
 {
     if (! hasAudio())

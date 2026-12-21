@@ -55,7 +55,7 @@ private:
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
 
     juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea,
-                         pickButton, handleArea[4], msArea[4], stemPlayArea[4], updateButton, checkButton, infoButton;
+                         pickButton, handleArea[4], msArea[4], stemPlayArea[4], updateButton, checkButton, infoButton, clearButton;
     int hoverTheme = -1;
     bool infoOpen = false;
     int dragStem = -1;

@@ -47,6 +47,7 @@ public:
 
     // ---- the loaded beat -------------------------------------------------
     void loadFile (const juce::File& file);
+    void clearAll();     // forget the loaded track and everything made from it
     juce::String loadedName() const { return fileName; }
     juce::String loadedMeta() const;
     double rate() const { return audioRate; }

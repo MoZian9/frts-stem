@@ -60,7 +60,7 @@ void Editor::paint (juce::Graphics& g)
 
     // every hit area is rebuilt each frame, so a control that is not on screen
     // cannot be clicked where it used to be
-    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; pickButton = {}; checkButton = {}; infoButton = {};
+    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; clearButton = {}; pickButton = {}; checkButton = {}; infoButton = {};
     for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; stemPlayArea[i] = {}; }
 
     const int tab = proc.activeTab.load();
@@ -312,6 +312,23 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     recArea = row.removeFromLeft (176);
     row.removeFromLeft (10);
     dropArea = row.removeFromRight (250);
+    row.removeFromRight (10);
+
+    // clearing the track sits next to it, not buried somewhere else
+    clearButton = {};
+    if (proc.hasAudio())
+    {
+        clearButton = row.removeFromRight (104).withSizeKeepingCentre (104, 34);
+        row.removeFromRight (8);
+
+        juce::Path cpb;
+        cpb.addRoundedRectangle (clearButton.toFloat(), 8.0f);
+        g.setColour (t.panel);
+        g.fillPath (cpb);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (clearButton.toFloat().reduced (0.5f), 8.0f, 1.0f);
+        text (g, ar (u8"امسح التراك"), clearButton, 12.5f, t.text, juce::Justification::centred, true);
+    }
 
     fileArea = row.withTrimmedRight (10);
 
@@ -826,7 +843,14 @@ void Editor::mouseDown (const juce::MouseEvent& e)
 
     if (infoOpen)
     {
-        if (checkButton.contains (p))
+        if (clearButton.contains (p))
+    {
+        proc.clearAll();
+        repaint();
+        return;
+    }
+
+    if (checkButton.contains (p))
             proc.checkForUpdate();
         else
             infoOpen = false;
