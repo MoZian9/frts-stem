@@ -1,6 +1,8 @@
 #include "Separator.h"
 #include "demucs/separator.hpp"
 #include <vector>
+#include <string>
+#include <cstring>
 
 #if JUCE_WINDOWS
  #include <windows.h>
@@ -27,6 +29,30 @@ namespace
         }
        #endif
         return {};
+    }
+
+    // Which of the model's output planes belongs in which row of the plugin.
+    // Filled from the sidecar's source names; anything unrecognised keeps its
+    // own index so nothing is silently dropped.
+    std::array<int, 4> mapSources (const std::vector<std::string>& modelOrder)
+    {
+        const char* ours[4] = { "vocals", "drums", "bass", "other" };
+        std::array<int, 4> map { 0, 1, 2, 3 };
+
+        if (modelOrder.size() < 4)
+            return map;
+
+        for (int row = 0; row < 4; ++row)
+        {
+            int found = -1;
+            for (int m = 0; m < (int) modelOrder.size(); ++m)
+                if (modelOrder[(size_t) m] == ours[row])
+                    found = m;
+
+            map[(size_t) row] = found >= 0 ? found : row;
+        }
+
+        return map;
     }
 }
 
@@ -93,28 +119,33 @@ juce::String StemSeparator::run (const juce::AudioBuffer<float>& mix,
     options.overlap = 0.25f;
 
     std::vector<float> stemsPlanar;
+    std::array<int, 4> sourceMap { 0, 1, 2, 3 };
 
     try
     {
         demucs::Separator sep (modelPath.getFullPathName().toStdString(), options);
+        sourceMap = mapSources (sep.config().sources);
 
-        auto sink = [&stemsPlanar, outLen] (std::int64_t offset, std::int64_t count, const float* data)
+        auto sink = [&stemsPlanar, &sourceMap, outLen] (std::int64_t offset, std::int64_t count, const float* data)
         {
             const int chans = 2;
             if (stemsPlanar.empty())
                 stemsPlanar.assign ((size_t) numStems * chans * (size_t) outLen, 0.0f);
 
-            for (int s = 0; s < numStems; ++s)
+            for (int row = 0; row < numStems; ++row)
+            {
+                const int s = sourceMap[(size_t) row];
                 for (int ch = 0; ch < chans; ++ch)
                 {
                     const auto* src = data + ((size_t) s * chans + (size_t) ch) * (size_t) count;
                     auto* dst = stemsPlanar.data()
-                                + ((size_t) s * chans + (size_t) ch) * (size_t) outLen
+                                + ((size_t) row * chans + (size_t) ch) * (size_t) outLen
                                 + (size_t) offset;
                     const auto avail = juce::jmin ((std::int64_t) count, (std::int64_t) outLen - offset);
                     if (avail > 0)
                         std::memcpy (dst, src, sizeof (float) * (size_t) avail);
                 }
+            }
         };
 
         auto prog = [&progress, &cancel] (int done, int total)

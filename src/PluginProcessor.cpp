@@ -2,9 +2,56 @@
 #include "PluginEditor.h"
 #include <juce_core/juce_core.h>
 #include <chrono>
+#include <cmath>
 
 namespace frts
 {
+namespace
+{
+    juce::String ar (const char* utf8) { return juce::String::fromUTF8 (utf8); }
+
+    bool writeWav (const juce::File& f, const juce::AudioBuffer<float>& b, double sr)
+    {
+        if (b.getNumSamples() <= 0 || b.getNumChannels() <= 0)
+            return false;
+
+        f.deleteFile();
+        std::unique_ptr<juce::FileOutputStream> os (f.createOutputStream());
+        if (os == nullptr)
+            return false;
+
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> w (
+            wav.createWriterFor (os.get(), sr, (unsigned int) b.getNumChannels(), 24, {}, 0));
+
+        if (w == nullptr)
+            return false;
+
+        os.release();
+        return w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+
+    void computePeaks (const juce::AudioBuffer<float>& b, std::vector<float>& out)
+    {
+        out.assign (256, 0.0f);
+        const int len = b.getNumSamples();
+        if (len <= 0) return;
+
+        const int per = juce::jmax (1, len / (int) out.size());
+        for (size_t k = 0; k < out.size(); ++k)
+        {
+            const int start = (int) k * per;
+            const int n = juce::jmin (len, start + per) - start;
+            if (n <= 0) break;
+
+            float m = 0.0f;
+            for (int ch = 0; ch < b.getNumChannels(); ++ch)
+                m = juce::jmax (m, b.getMagnitude (ch, start, n));
+            out[k] = m;
+        }
+    }
+}
+
 Processor::Processor()
     : juce::AudioProcessor (BusesProperties()
                                 .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
@@ -12,26 +59,52 @@ Processor::Processor()
 {
     formats.registerBasicFormats();
 
-    // finish or revert an update that was staged by the previous session
+    // vocals and bass start mono, drums and other stereo
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+    {
+        const bool mono = (i == 0 || i == 2);
+        monoStem[(size_t) i] = mono;
+        stemWavMono[(size_t) i] = mono;
+    }
+
     Updater::settleOnStart();
+    Updater::cleanupStaging();
 
     upWorker = std::make_unique<std::thread> ([this]
     {
-        // the check runs every ten minutes, quietly, for as long as the plugin is loaded
-        for (int tick = 0; ! upStop.load(); ++tick)
+        // one check now, then one every ten minutes for as long as the plugin is loaded
+        for (;;)
         {
-            if (tick % 600 == 0)
-                checkForUpdate();
+            if (upStop.load()) break;
+            checkForUpdate();
 
-            for (int i = 0; i < 10 && ! upStop.load(); ++i)
-                std::this_thread::sleep_for (std::chrono::milliseconds (100));
+            for (int s = 0; s < 600 && ! upStop.load(); ++s)
+                std::this_thread::sleep_for (std::chrono::seconds (1));
         }
     });
 }
 
+Processor::~Processor()
+{
+    upStop = true;
+
+    if (upWorker && upWorker->joinable())  upWorker->join();
+    if (upDownload && upDownload->joinable()) upDownload->join();
+
+    capturing = false;
+    cancelSeparation();
+
+    if (worker && worker->joinable())
+        worker->join();
+}
+
+// ---------------------------------------------------------------------------
+// updates
+
 void Processor::checkForUpdate()
 {
-    if (upState.load() == updateDownloading || upState.load() == updateDownloaded)
+    const int s = upState.load();
+    if (s == updateDownloading || s == updateDownloaded || s == updateInstalling)
         return;
 
     Updater::Manifest m;
@@ -39,14 +112,16 @@ void Processor::checkForUpdate()
 
     if (err.isNotEmpty())
     {
+        // a check that cannot reach the server is not something to put in the window
+        const juce::ScopedLock sl (upLock);
         upNote = err;
-        upState = updateFailed;
         return;
     }
 
     {
         const juce::ScopedLock sl (upLock);
         upManifest = m;
+        upNote = {};
     }
 
     if (m.version == juce::String (version))
@@ -76,11 +151,8 @@ void Processor::startUpdateDownload()
     if (upState.load() != updateAvailable)
         return;
 
-    upState = updateDownloading;
-    upProgress = 0.0f;
-
-    if (upWorker && upWorker->joinable())
-        upWorker->join();
+    if (upDownload && upDownload->joinable())
+        upDownload->join();
 
     Updater::Manifest m;
     {
@@ -88,12 +160,15 @@ void Processor::startUpdateDownload()
         m = upManifest;
     }
 
-    upWorker = std::make_unique<std::thread> ([this, m]
+    upState = updateDownloading;
+    upProgress = 0.0f;
+
+    upDownload = std::make_unique<std::thread> ([this, m]
     {
         juce::File landed;
-        const auto err = Updater::download (m, false,
-                                            [this] (double p) { upProgress = (float) p; },
-                                            landed);
+        const auto err = Updater::downloadSetup (m,
+                                                 [this] (double p) { upProgress = (float) p; },
+                                                 landed);
 
         if (err.isNotEmpty())
         {
@@ -103,46 +178,51 @@ void Processor::startUpdateDownload()
             return;
         }
 
-        const auto swap = Updater::stageBinaryForNextStart (landed, m);
-
-        if (swap.isNotEmpty())
         {
             const juce::ScopedLock sl (upLock);
-            upNote = swap;
-            upState = updateFailed;
-            return;
+            upSetup = landed;
+            upNote = {};
         }
 
         upState = updateDownloaded;
 
-        // the model is data: it never waits for a restart
-        juce::File modelLanded;
-        Updater::download (m, true, nullptr, modelLanded);
+        // the model is data and never waits for a restart; only fetched when the
+        // manifest actually carries a hash for it
+        if (m.modelSha256.isNotEmpty())
+            Updater::stageModel (m, nullptr);
     });
 }
 
-Processor::~Processor()
+void Processor::startUpdateInstall()
 {
-    upStop = true;
+    if (upState.load() != updateDownloaded)
+        return;
 
-    if (upWorker && upWorker->joinable())
-        upWorker->join();
+    juce::File setup;
+    {
+        const juce::ScopedLock sl (upLock);
+        setup = upSetup;
+    }
 
-    cancelSeparation();
+    const auto err = Updater::launchInstaller (setup);
 
-    if (worker && worker->joinable())
-        worker->join();
+    if (err.isNotEmpty())
+    {
+        const juce::ScopedLock sl (upLock);
+        upNote = err;
+        upState = updateFailed;
+        return;
+    }
 
-    if (sepWorker && sepWorker->joinable())
-        sepWorker->join();
+    upState = updateInstalling;
 }
+
+// ---------------------------------------------------------------------------
+// files
 
 juce::File Processor::modelFile() const
 {
-    return juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
-             .getChildFile ("FRTS Stem")
-             .getChildFile ("models")
-             .getChildFile ("htdemucs_int8.onnx");
+    return Updater::modelsDir().getChildFile ("htdemucs_int8.onnx");
 }
 
 juce::String Processor::separationError() const
@@ -171,15 +251,22 @@ void Processor::startSeparation()
 
     cancelSeparation();
 
+    // a model that arrived with an update takes effect on the next track
+    Updater::applyPendingModel();
+
     stemError = {};
     stemProgress = 0.0f;
     stemState = separatingStems;
 
     juce::AudioBuffer<float> mixCopy;
-    mixCopy.makeCopyOf (audio);
-    const double rate = audioRate;
+    double rate = 44100.0;
+    {
+        const juce::ScopedLock sl (stemLock);
+        mixCopy.makeCopyOf (audio);
+        rate = audioRate;
+    }
 
-    sepWorker = std::make_unique<std::thread> ([this, mixCopy, rate]() mutable
+    sepWorker = std::make_unique<std::thread> ([this, mixCopy = std::move (mixCopy), rate]() mutable
     {
         std::array<juce::AudioBuffer<float>, StemSeparator::numStems> out;
 
@@ -200,33 +287,295 @@ void Processor::startSeparation()
             return;
         }
 
-        // peaks for the drawing, then hand the stems over
+        std::array<std::vector<float>, StemSeparator::numStems> pk;
+        std::array<double, StemSeparator::numStems> secs {};
         for (int s = 0; s < StemSeparator::numStems; ++s)
         {
-            auto& pk = stemPk[(size_t) s];
-            pk.assign (256, 0.0f);
-            const int len = out[(size_t) s].getNumSamples();
-            const int per = juce::jmax (1, len / (int) pk.size());
-
-            for (size_t b = 0; b < pk.size(); ++b)
-            {
-                const int start = (int) b * per;
-                const int n = juce::jmin (len, start + per) - start;
-                if (n <= 0) break;
-                float m = 0.0f;
-                for (int ch = 0; ch < out[(size_t) s].getNumChannels(); ++ch)
-                    m = juce::jmax (m, out[(size_t) s].getMagnitude (ch, start, n));
-                pk[b] = m;
-            }
+            computePeaks (out[(size_t) s], pk[(size_t) s]);
+            secs[(size_t) s] = rate > 0.0 ? (double) out[(size_t) s].getNumSamples() / rate : 0.0;
         }
 
-        stems = std::move (out);
-        stemState = stemsReady;
+        {
+            const juce::ScopedLock sl (stemLock);
+            stems = std::move (out);
+            stemPk = std::move (pk);
+            stemSecs = secs;
+            for (int s = 0; s < StemSeparator::numStems; ++s)
+                stemWav[(size_t) s] = {};
+            stemState = stemsReady;
+        }
+
+        // the four files the drag hands to the host, written once, off the message thread
+        for (int s = 0; s < StemSeparator::numStems; ++s)
+            exportStemToDisk (s, stemMono (s));
     });
 }
 
-void Processor::prepareToPlay (double, int) {}
+bool Processor::copyStem (int i, juce::AudioBuffer<float>& dest) const
+{
+    const juce::ScopedLock sl (stemLock);
+    if (stemState.load() != stemsReady)
+        return false;
 
+    dest.makeCopyOf (stems[(size_t) juce::jlimit (0, 3, i)]);
+    return true;
+}
+
+void Processor::copyStemPeaks (int i, std::vector<float>& dest) const
+{
+    const juce::ScopedLock sl (stemLock);
+    dest = stemPk[(size_t) juce::jlimit (0, 3, i)];
+}
+
+double Processor::stemSeconds (int i) const
+{
+    const juce::ScopedLock sl (stemLock);
+    return stemSecs[(size_t) juce::jlimit (0, 3, i)];
+}
+
+void Processor::setStemMono (int i, bool mono)
+{
+    const int idx = juce::jlimit (0, 3, i);
+    if (monoStem[(size_t) idx].load() == mono)
+        return;
+
+    monoStem[(size_t) idx] = mono;
+
+    // the file on disk no longer matches the choice; drop it so the next drag rewrites it
+    stemWav[(size_t) idx] = {};
+}
+
+void Processor::exportStemToDisk (int i, bool mono)
+{
+    juce::AudioBuffer<float> buf;
+    if (! copyStem (i, buf))
+        return;
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("FRTS Stem");
+    dir.createDirectory();
+
+    double sr = 44100.0;
+    {
+        const juce::ScopedLock sl (stemLock);
+        sr = audioRate;
+    }
+
+    const auto base = juce::File::createLegalFileName (fileName.upToLastOccurrenceOf (".", false, false));
+    const juce::String stemName = (base.isEmpty() ? juce::String ("mix") : base)
+                                  + "_" + StemSeparator::stemName (i) + ".wav";
+    auto f = dir.getChildFile (stemName);
+
+    if (mono && buf.getNumChannels() > 1)
+    {
+        juce::AudioBuffer<float> m (1, buf.getNumSamples());
+        m.copyFrom (0, 0, buf, 0, 0, buf.getNumSamples());
+        m.addFrom (0, 0, buf, 1, 0, buf.getNumSamples());
+        m.applyGain (0, 0, m.getNumSamples(), 0.5f);
+        writeWav (f, m, sr);
+    }
+    else
+    {
+        writeWav (f, buf, sr);
+    }
+
+    stemWav[(size_t) i] = f;
+    stemWavMono[(size_t) i] = mono;
+}
+
+juce::File Processor::stemWavFile (int i)
+{
+    const int idx = juce::jlimit (0, 3, i);
+    const bool mono = stemMono (idx);
+
+    if (! stemWav[(size_t) idx].existsAsFile() || stemWavMono[(size_t) idx].load() != mono)
+        exportStemToDisk (idx, mono);
+
+    return stemWav[(size_t) idx];
+}
+
+// ---------------------------------------------------------------------------
+// recording from the host
+
+void Processor::startCapture()
+{
+    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
+    const int frames = (int) std::floor (sr * maxCaptureSeconds);
+
+    recBuf.setSize (2, frames);
+    recBuf.clear();
+    recWrite = 0;
+    captureFull = false;
+    playing = false;
+    capturing = true;
+}
+
+double Processor::captureSeconds() const
+{
+    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
+    return sr > 0.0 ? (double) recWrite.load() / sr : 0.0;
+}
+
+void Processor::stopCapture()
+{
+    if (! capturing.load())
+        return;
+
+    capturing = false;
+
+    const int n = (int) juce::jlimit ((juce::int64) 0,
+                                      (juce::int64) recBuf.getNumSamples(),
+                                      recWrite.load());
+    recWrite = 0;
+    captureFull = false;
+
+    if (n <= 0)
+        return;
+
+    cancelSeparation();
+
+    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
+
+    {
+        const juce::ScopedLock sl (stemLock);
+        playing = false;
+        playPos = 0;
+        stems = {};
+        stemPk = {};
+        stemSecs = {};
+        stemState = noStems;
+        stemProgress = 0.0f;
+        stemError = {};
+
+        audio.setSize (2, n);
+        for (int ch = 0; ch < 2; ++ch)
+            audio.copyFrom (ch, 0, recBuf, ch, 0, n);
+
+        audioRate = sr;
+        fileName = ar (u8"تسجيل من البرنامج");
+        truncated = false;
+        analysis = Analysis();
+        computePeaks (audio, peaks);
+    }
+
+    recBuf.setSize (0, 0);
+    analyseAsync();
+}
+
+// ---------------------------------------------------------------------------
+// loading
+
+void Processor::loadFile (const juce::File& file)
+{
+    if (! file.existsAsFile())
+        return;
+
+    capturing = false;
+    cancelSeparation();
+
+    std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (file));
+    if (r == nullptr)
+        return;
+
+    const int channels = juce::jlimit (1, 2, (int) r->numChannels);
+    const auto capFrames = (juce::int64) std::floor (maxSeconds * r->sampleRate);
+    const bool cut = r->lengthInSamples > capFrames;
+    const int len = (int) juce::jmin (capFrames, r->lengthInSamples);
+
+    juce::AudioBuffer<float> buf (channels, juce::jmax (0, len));
+    buf.clear();
+    if (len > 0)
+        r->read (&buf, 0, len, 0, true, true);
+
+    {
+        const juce::ScopedLock sl (stemLock);
+        playing = false;
+        playPos = 0;
+        stems = {};
+        stemPk = {};
+        stemSecs = {};
+        stemState = noStems;
+        stemProgress = 0.0f;
+        stemError = {};
+
+        audio = std::move (buf);
+        audioRate = r->sampleRate;
+        fileName = file.getFileName();
+        truncated = cut;
+        analysis = Analysis();
+        computePeaks (audio, peaks);
+    }
+
+    analyseAsync();
+}
+
+void Processor::analyseAsync()
+{
+    const int gen = ++analysisGen;
+    analysing = true;
+
+    if (worker && worker->joinable())
+        worker->join();
+
+    std::vector<float> mono;
+    double sr = 44100.0;
+    {
+        const juce::ScopedLock sl (stemLock);
+        const int n = audio.getNumSamples();
+        if (n <= 0)
+        {
+            analysing = false;
+            return;
+        }
+
+        mono.assign ((size_t) n, 0.0f);
+        for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+        {
+            const auto* src = audio.getReadPointer (ch);
+            for (int i = 0; i < n; ++i)
+                mono[(size_t) i] += src[i] / (float) audio.getNumChannels();
+        }
+        sr = audioRate;
+    }
+
+    worker = std::make_unique<std::thread> ([this, mono = std::move (mono), sr, gen]
+    {
+        const auto a = analyse (mono.data(), mono.size(), sr);
+
+        if (analysisGen.load() != gen)
+            return;     // a newer file has been loaded since; this answer is about the old one
+
+        {
+            const juce::ScopedLock sl (stemLock);
+            analysis = a;
+        }
+        analysing = false;
+    });
+}
+
+Analysis Processor::getAnalysis() const
+{
+    const juce::ScopedLock sl (stemLock);
+    return analysis;
+}
+
+juce::String Processor::loadedMeta() const
+{
+    if (! hasAudio()) return {};
+    const int totalSeconds = (int) (loadedSeconds() + 0.5);
+    const juce::String mmss = juce::String (totalSeconds / 60) + ":" + juce::String (totalSeconds % 60).paddedLeft ('0', 2);
+    return mmss + " · " + juce::String (audioRate / 1000.0, 1) + " kHz · "
+           + (audio.getNumChannels() > 1 ? ar (u8"ستيريو") : ar (u8"مونو"));
+}
+
+double Processor::loadedSeconds() const
+{
+    return audioRate > 0.0 ? (double) audio.getNumSamples() / audioRate : 0.0;
+}
+
+// ---------------------------------------------------------------------------
+// playback
+
+void Processor::prepareToPlay (double, int) {}
 void Processor::releaseResources() {}
 
 bool Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -239,19 +588,49 @@ bool Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
-    buffer.clear();
 
+    // while armed, whatever the host feeds the input bus is kept. No allocation,
+    // no locks: the memory was sized when the take started.
+    if (capturing.load())
+    {
+        const int n = buffer.getNumSamples();
+        const auto w = recWrite.load();
+        const auto cap = (juce::int64) recBuf.getNumSamples();
+
+        if (w + n <= cap && buffer.getNumChannels() > 0)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const int srcCh = juce::jmin (ch, buffer.getNumChannels() - 1);
+                recBuf.copyFrom (ch, (int) w, buffer, srcCh, 0, n);
+            }
+            recWrite = w + n;
+        }
+        else
+        {
+            captureFull = true;
+        }
+    }
+
+    // nothing is previewing: the host's audio passes through untouched
     if (! playing.load())
         return;
 
+    const juce::ScopedTryLock stl (stemLock);
+    if (! stl.isLocked())
+        return;
+
     const int which = preview.load();
-    const juce::AudioBuffer<float>* source = &audio;
+    const juce::AudioBuffer<float>* src = &audio;
+    bool mono = false;
 
     if (which >= 0 && which < StemSeparator::numStems && stemState.load() == stemsReady)
-        source = &stems[(size_t) which];
+    {
+        src = &stems[(size_t) which];
+        mono = monoStem[(size_t) which].load();
+    }
 
-    const juce::AudioBuffer<float>& src = *source;
-    const int total = src.getNumSamples();
+    const int total = src->getNumSamples();
     int pos = (int) playPos.load();
 
     if (total <= 0 || pos >= total)
@@ -261,11 +640,24 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     }
 
     const int todo = juce::jmin (buffer.getNumSamples(), total - pos);
+
+    buffer.clear();
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
     {
-        const int srcCh = juce::jmin (ch, src.getNumChannels() - 1);
-        if (srcCh >= 0)
-            buffer.copyFrom (ch, 0, src, srcCh, pos, todo);
+        const int srcCh = juce::jmin (ch, src->getNumChannels() - 1);
+        if (srcCh < 0)
+            continue;
+
+        if (mono && src->getNumChannels() > 1)
+        {
+            buffer.copyFrom (ch, 0, *src, 0, pos, todo);
+            buffer.addFrom (ch, 0, *src, 1, pos, todo);
+            buffer.applyGain (ch, 0, todo, 0.5f);
+        }
+        else
+        {
+            buffer.copyFrom (ch, 0, *src, srcCh, pos, todo);
+        }
     }
 
     pos += todo;
@@ -312,92 +704,16 @@ double Processor::playPosition() const
     return (double) playPos.load() / audioRate;
 }
 
-void Processor::loadFile (const juce::File& file)
-{
-    if (! file.existsAsFile()) return;
-
-    playing = false;
-    playPos = 0;
-    cancelSeparation();
-    stemState = noStems;
-    stemProgress = 0.0f;
-    stemError = {};
-
-    if (auto* reader = formats.createReaderFor (file))
-    {
-        std::unique_ptr<juce::AudioFormatReader> r (reader);
-        const auto len = (int) juce::jmin ((juce::int64) (60 * r->sampleRate), r->lengthInSamples);
-        audio.setSize ((int) r->numChannels, len);
-        audio.clear();
-        r->read (&audio, 0, len, 0, true, true);
-        audioRate = r->sampleRate;
-        fileName = file.getFileName();
-        analysis = Analysis();
-
-        peaks.assign (256, 0.0f);
-        if (len > 0)
-        {
-            const int per = juce::jmax (1, len / (int) peaks.size());
-            for (size_t b = 0; b < peaks.size(); ++b)
-            {
-                const int start = (int) b * per;
-                const int n = juce::jmin (len, start + per) - start;
-                if (n <= 0) break;
-                float m = 0.0f;
-                for (int ch = 0; ch < audio.getNumChannels(); ++ch)
-                    m = juce::jmax (m, audio.getMagnitude (ch, start, n));
-                peaks[b] = m;
-            }
-        }
-
-        analyseAsync();
-    }
-}
-
-void Processor::analyseAsync()
-{
-    if (analysing.exchange (true)) return;
-    if (worker && worker->joinable()) worker->join();
-
-    // mix to mono for analysis
-    const int n = audio.getNumSamples();
-    if (n <= 0) { analysing = false; return; }
-
-    std::vector<float> mono ((size_t) n, 0.0f);
-    for (int ch = 0; ch < audio.getNumChannels(); ++ch)
-    {
-        const auto* src = audio.getReadPointer (ch);
-        for (int i = 0; i < n; ++i) mono[(size_t) i] += src[i] / (float) audio.getNumChannels();
-    }
-    const double sr = audioRate;
-
-    worker = std::make_unique<std::thread> ([this, mono = std::move (mono), sr]
-    {
-        const auto a = analyse (mono.data(), mono.size(), sr);
-        analysis = a;
-        analysing = false;
-    });
-}
-
-juce::String Processor::loadedMeta() const
-{
-    if (! hasAudio()) return {};
-    const int totalSeconds = (int) (loadedSeconds() + 0.5);
-    const juce::String mmss = juce::String (totalSeconds / 60) + ":" + juce::String (totalSeconds % 60).paddedLeft ('0', 2);
-    return mmss + " · " + juce::String (audioRate / 1000.0, 1) + " kHz · "
-           + (audio.getNumChannels() > 1 ? juce::String::fromUTF8 (u8"ستيريو") : juce::String::fromUTF8 (u8"مونو"));
-}
-
-double Processor::loadedSeconds() const
-{
-    return audioRate > 0.0 ? (double) audio.getNumSamples() / audioRate : 0.0;
-}
+// ---------------------------------------------------------------------------
 
 void Processor::getStateInformation (juce::MemoryBlock& dest)
 {
     juce::ValueTree state ("FRTSStem");
     state.setProperty ("theme", (int) themeChoice.load(), nullptr);
     state.setProperty ("tab",   (int) activeTab.load(), nullptr);
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+        state.setProperty ("mono" + juce::String (i), (bool) monoStem[(size_t) i].load(), nullptr);
+
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
@@ -411,6 +727,17 @@ void Processor::setStateInformation (const void* data, int size)
         {
             themeChoice = (int) state.getProperty ("theme", 0);
             activeTab   = (int) state.getProperty ("tab", 0);
+
+            for (int i = 0; i < StemSeparator::numStems; ++i)
+            {
+                const bool dflt = (i == 0 || i == 2);
+                const bool mono = (bool) state.getProperty ("mono" + juce::String (i), dflt);
+                if (mono != monoStem[(size_t) i].load())
+                {
+                    monoStem[(size_t) i] = mono;
+                    stemWav[(size_t) i] = {};
+                }
+            }
         }
     }
 }

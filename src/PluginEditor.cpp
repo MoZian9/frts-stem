@@ -15,9 +15,10 @@ namespace
         return juce::Font (juce::FontOptions ("Segoe UI", h, bold ? juce::Font::bold : juce::Font::plain));
     }
 
-    juce::Font mono (float h, bool bold = false)
+    juce::String mmss (double seconds)
     {
-        return juce::Font (juce::FontOptions ("Consolas", h, bold ? juce::Font::bold : juce::Font::plain));
+        const int whole = (int) (seconds + 0.5);
+        return juce::String (whole / 60) + ":" + juce::String (whole % 60).paddedLeft ('0', 2);
     }
 }
 
@@ -54,18 +55,34 @@ void Editor::paint (juce::Graphics& g)
     const auto t = theme();
     g.fillAll (t.win);
 
+    // every hit area is rebuilt each frame, so a control that is not on screen
+    // cannot be clicked where it used to be
+    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; pickButton = {};
+    for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; }
+
+    const int tab = proc.activeTab.load();
+
     auto area = getLocalBounds();
     paintBar (g, area.removeFromTop (barH));
-    paintReadouts (g, area.removeFromTop (readH));
     paintJobs (g, area.removeFromTop (jobsH));
-    paintSource (g, area.removeFromTop (srcH));
     auto foot = area.removeFromBottom (footH);
-    if (proc.hasStems())
-        paintStems (g, area);
-    else
-        paintEmptyStems (g, area);
-    paintFooter (g, foot);
 
+    if (tab == 2)
+    {
+        paintReadouts (g, area, true);
+    }
+    else
+    {
+        paintReadouts (g, area.removeFromTop (readH), false);
+        paintSource (g, area.removeFromTop (srcH));
+
+        if (proc.hasStems())
+            paintStems (g, area);
+        else
+            paintEmptyStems (g, area);
+    }
+
+    paintFooter (g, foot);
     paintUpdate (g, getLocalBounds().withTrimmedBottom (footH));
 
     g.setColour (t.border);
@@ -89,7 +106,6 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.setColour (t.accent);
         g.fillRect (juce::Rectangle<float> (m.getX(), (float) r.getBottom() - 2.0f, m.getWidth(), 2.0f));
 
-        // product name, set beside the mark
         auto nameArea = juce::Rectangle<int> ((int) m.getX() - 190, r.getY(), 172, r.getHeight());
         text (g, "FRTS Stem", nameArea, 17.0f, t.text, juce::Justification::centredRight, true);
     }
@@ -106,7 +122,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.setColour (on ? t.border : t.hair);
         g.drawRoundedRectangle (themeArea[i].toFloat().reduced (0.5f), 5.0f, 1.0f);
     }
-    // glyphs: A (auto) / moon / sun drawn as simple shapes
+
     for (int i = 0; i < 3; ++i)
     {
         auto c = themeArea[i].toFloat().getCentre();
@@ -149,18 +165,17 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
     }
 }
 
-void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r)
+void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
 {
     const auto t = theme();
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1);
 
     const auto a = proc.getAnalysis();
-    const int colW = r.getWidth() / 3;
 
-    struct Item { const char* label; juce::String value; juce::String unit; juce::String sub; };
-    juce::String bpmText = proc.isAnalysing() ? ar (u8"—") : juce::String (a.bpm, 1);
-    if (a.bpm <= 0.0 && ! proc.isAnalysing()) bpmText = ar (u8"—");
+    juce::String bpmText = ar (u8"—");
+    if (! proc.isAnalysing() && a.bpm > 0.0)
+        bpmText = juce::String (a.bpm, 1);
 
     juce::String keyText = ar (u8"—");
     if (a.valid)
@@ -168,16 +183,24 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r)
 
     juce::String dur = ar (u8"—");
     if (proc.hasAudio())
-    {
-        const int s = (int) (proc.loadedSeconds() + 0.5);
-        dur = juce::String (s / 60) + ":" + juce::String (s % 60).paddedLeft ('0', 2);
-    }
+        dur = mmss (proc.loadedSeconds());
+
+    struct Item { const char* label; juce::String value, unit, sub; };
+
+    const juce::String bpmSub = a.valid ? ar (u8"ثقة ") + juce::String ((int) (a.tempoConfidence * 100)) + "%" : juce::String();
+    const juce::String keySub = a.valid ? ar (u8"ثقة ") + juce::String ((int) (a.keyConfidence * 100)) + "%" : juce::String();
+    const juce::String rateUnit = proc.hasAudio() ? juce::String (proc.rate() / 1000.0, 1) + " kHz" : juce::String();
+    const juce::String chanSub = proc.hasAudio()
+                                   ? (ar (u8"ستيريو"))
+                                   : juce::String();
 
     const Item items[3] = {
-        { u8"السرعة", bpmText, "BPM", a.valid ? (ar (u8"ثقة ") + juce::String ((int) (a.tempoConfidence * 100)) + "%") : juce::String() },
-        { u8"المقام", keyText, a.valid ? juce::String (a.minor ? 11 : 8) + "A" : juce::String(), a.valid ? (ar (u8"ثقة ") + juce::String ((int) (a.keyConfidence * 100)) + "%") : juce::String() },
-        { u8"المدة", dur, proc.hasAudio() ? juce::String (proc.loadedSeconds() > 0 ? "44.1 kHz" : "") : juce::String(), proc.hasAudio() ? proc.loadedMeta() : juce::String() }
+        { u8"السرعة", bpmText, "BPM", bpmSub },
+        { u8"المقام", keyText, {}, keySub },
+        { u8"المدة",   dur,     rateUnit, chanSub }
     };
+
+    const int colW = r.getWidth() / 3;
 
     for (int i = 0; i < 3; ++i)
     {
@@ -187,16 +210,33 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r)
             g.setColour (t.hair);
             g.fillRect (c.getX() - pad, r.getY() + 10, 1, r.getHeight() - 20);
         }
-        auto inner = c.withTrimmedTop (12).withTrimmedBottom (12);
-        text (g, ar (items[i].label), inner.removeFromTop (16), 11.5f, t.textMute, juce::Justification::centredRight, true);
 
-        auto valueRow = inner.removeFromTop (48);
-        auto unitArea = valueRow.removeFromLeft (58);
-        text (g, items[i].value, valueRow, 40.0f, t.text, juce::Justification::centredRight, true);
-        if (items[i].unit.isNotEmpty())
-            text (g, items[i].unit, unitArea, 11.0f, t.textDim, juce::Justification::centredLeft, true);
-        if (items[i].sub.isNotEmpty())
-            text (g, items[i].sub, inner.removeFromTop (15), 10.5f, t.textMute, juce::Justification::centredRight);
+        if (! big)
+        {
+            auto inner = c.withTrimmedTop (12).withTrimmedBottom (12);
+            text (g, ar (items[i].label), inner.removeFromTop (16), 11.5f, t.textMute, juce::Justification::centredRight, true);
+
+            auto valueRow = inner.removeFromTop (48);
+            auto unitArea = valueRow.removeFromLeft (58);
+            text (g, items[i].value, valueRow, 40.0f, t.text, juce::Justification::centredRight, true);
+            if (items[i].unit.isNotEmpty())
+                text (g, items[i].unit, unitArea, 11.0f, t.textDim, juce::Justification::centredLeft, true);
+            if (items[i].sub.isNotEmpty())
+                text (g, items[i].sub, inner.removeFromTop (15), 10.5f, t.textMute, juce::Justification::centredRight);
+        }
+        else
+        {
+            auto inner = c.withTrimmedTop (34).withTrimmedBottom (20);
+            text (g, ar (items[i].label), inner.removeFromTop (20), 12.5f, t.textMute, juce::Justification::centred, true);
+
+            auto valueRow = inner.removeFromTop (juce::jmin (96, inner.getHeight() - 34));
+            text (g, items[i].value, valueRow, 62.0f, t.text, juce::Justification::centred, true);
+
+            if (items[i].unit.isNotEmpty())
+                text (g, items[i].unit, inner.removeFromTop (18), 12.0f, t.textDim, juce::Justification::centred, true);
+            if (items[i].sub.isNotEmpty())
+                text (g, items[i].sub, inner.removeFromTop (16), 11.0f, t.textMute, juce::Justification::centred);
+        }
     }
 }
 
@@ -268,6 +308,7 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.hair);
     g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
     playArea = fileArea.removeFromLeft (52);
+
     if (proc.hasAudio())
     {
         auto btn = playArea.withSizeKeepingCentre (34, 34);
@@ -293,17 +334,31 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
         }
 
         text (g, proc.loadedName(), fileArea.reduced (8, 0).withTrimmedTop (10).withHeight (18), 14.0f, t.text, juce::Justification::centredRight, true);
-        text (g, proc.loadedMeta(), fileArea.reduced (8, 0).withTrimmedTop (31).withHeight (15), 11.0f, t.textMute, juce::Justification::centredRight);
+
+        auto meta = proc.loadedMeta();
+        if (proc.wasTruncated())
+            meta += ar (u8" · أول ١٠ دقايق");
+        text (g, meta, fileArea.reduced (8, 0).withTrimmedTop (31).withHeight (15), 11.0f, t.textMute, juce::Justification::centredRight);
     }
 
-    // record button
+    // record chip: arms the capture of whatever the host feeds the plugin
     g.setColour (t.panelAlt);
     g.fillRoundedRectangle (recArea.toFloat(), 9.0f);
-    g.setColour (t.hair);
+    g.setColour (proc.isCapturing() ? t.accent : t.hair);
     g.drawRoundedRectangle (recArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
-    g.setColour (t.accent);
-    g.fillEllipse ((float) recArea.getX() + 22.0f, (float) recArea.getCentreY() - 3.5f, 7.0f, 7.0f);
-    text (g, ar (u8"سجّل من البرنامج"), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
+
+    if (proc.isCapturing())
+    {
+        g.setColour (t.accent);
+        g.fillRect ((float) recArea.getX() + 20.0f, (float) recArea.getCentreY() - 4.0f, 8.0f, 8.0f);
+        text (g, ar (u8"قف") + " · " + mmss (proc.captureSeconds()), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
+    }
+    else
+    {
+        g.setColour (t.accent);
+        g.fillEllipse ((float) recArea.getX() + 22.0f, (float) recArea.getCentreY() - 3.5f, 7.0f, 7.0f);
+        text (g, ar (u8"سجّل من البرنامج"), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
+    }
 }
 
 void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
@@ -356,6 +411,8 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
                 msg = ar (u8"ملف التشغيل ناقص، سطّب البلاجن تاني");
             else if (why.containsIgnoreCase ("model"))
                 msg = ar (u8"الموديل مش موجود");
+            else if (why.isNotEmpty())
+                msg = ar (u8"الفصل ماقدرش يكمل") + " · " + why;
             g.drawText (msg, r.reduced (pad, 0), juce::Justification::centred, false);
             return;
         }
@@ -437,31 +494,36 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
         inner.removeFromLeft (12);
 
-        // mono / stereo
+        // mono / stereo, one cell each, and the choice is real
         auto ms = inner.removeFromLeft (62).withSizeKeepingCentre (62, 20);
+        msArea[i] = ms;
         g.setColour (t.panel);
         g.fillRoundedRectangle (ms.toFloat(), 4.0f);
         g.setColour (t.hair);
         g.drawRoundedRectangle (ms.toFloat().reduced (0.5f), 4.0f, 1.0f);
-        const bool mono = (i == 0 || i == 2);
+
+        const bool mono = proc.stemMono (i);
         auto msL = ms.removeFromLeft (31);
+        if (mono)
+        {
+            g.setColour (t.tabOn);
+            g.fillRoundedRectangle (msL.toFloat().reduced (1.0f), 3.0f);
+        }
         text (g, "MONO", msL, 8.0f, mono ? t.text : t.textMute, juce::Justification::centred, true);
         text (g, "STEREO", ms, 8.0f, mono ? t.textMute : t.text, juce::Justification::centred, true);
+
         inner.removeFromLeft (12);
 
         // duration
-        const int samples = proc.stemBuffer (i).getNumSamples();
-        const double secs = proc.rate() > 0.0 ? (double) samples / proc.rate() : 0.0;
-        const int whole = (int) (secs + 0.5);
-        text (g, juce::String (whole / 60) + ":" + juce::String (whole % 60).paddedLeft ('0', 2),
-              inner.removeFromLeft (42), 10.5f, t.textMute, juce::Justification::centredRight);
+        text (g, mmss (proc.stemSeconds (i)), inner.removeFromLeft (42), 10.5f, t.textMute, juce::Justification::centredRight);
 
         // the stem's own waveform
         auto wave = inner.withTrimmedLeft (12).withTrimmedRight (12);
         g.setColour (t.hair);
         g.fillRect (wave.getX(), wave.getCentreY(), wave.getWidth(), 1);
 
-        const auto& pk = proc.stemPeaks (i);
+        std::vector<float> pk;
+        proc.copyStemPeaks (i, pk);
         if (! pk.empty() && wave.getWidth() > 4)
         {
             const float mid  = (float) wave.getCentreY();
@@ -521,15 +583,34 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.accent);
     g.fillEllipse ((float) head.getRight() - 6.0f, (float) head.getY() + 5.0f, 6.0f, 6.0f);
 
-    juce::String title, line;
+    juce::String title, line, button;
     const auto v = proc.updateVersion();
 
     switch (state)
     {
-        case Processor::updateAvailable:   title = ar (u8"تحديث جاهز"); break;
-        case Processor::updateDownloading: title = ar (u8"بينزّل التحديث"); break;
-        case Processor::updateDownloaded:  title = ar (u8"التحديث اتنزّل"); break;
-        default:                           title = ar (u8"التحديث مش تمام"); break;
+        case Processor::updateAvailable:
+            title = ar (u8"تحديث جاهز");
+            line  = ar (u8"بينزل في الخلفية، وشغلك بيكمل");
+            button = ar (u8"نزّله دلوقتي");
+            break;
+        case Processor::updateDownloading:
+            title = ar (u8"بينزّل التحديث");
+            break;
+        case Processor::updateDownloaded:
+            title = ar (u8"التحديث اتنزّل");
+            line  = ar (u8"دوس ثبّت، وبعد كده اقفل البرنامج وافتحه");
+            button = ar (u8"ثبّت");
+            break;
+        case Processor::updateInstalling:
+            title = ar (u8"هيتثبت لوحده");
+            line  = ar (u8"اقفل البرنامج وافتحه تاني، ومش محتاج تعمل حاجه تاني");
+            button = ar (u8"تمام");
+            break;
+        default:
+            title = ar (u8"التحديث مش تمام");
+            line  = proc.updateNote();
+            button = ar (u8"تمام");
+            break;
     }
 
     text (g, title, head.withTrimmedRight (14), 13.0f, t.text, juce::Justification::centredRight, true);
@@ -538,17 +619,10 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
 
     inner.removeFromTop (6);
 
-    if (state == Processor::updateAvailable)
-        line = ar (u8"بينزل في الخلفية، وشغلك بيكمل");
-    else if (state == Processor::updateDownloading)
-        line = juce::String ((int) (proc.updateProgress() * 100.0f)) + "%";
-    else if (state == Processor::updateDownloaded)
-        line = ar (u8"هيتفعّل لما تقفل البرنامج وتفتحه تاني");
-    else
-        line = proc.updateNote();
-
     if (state == Processor::updateDownloading)
     {
+        line = juce::String ((int) (proc.updateProgress() * 100.0f)) + "%";
+
         auto bar = inner.removeFromTop (8);
         juce::Path bp;
         bp.addRoundedRectangle (bar.toFloat(), 4.0f);
@@ -566,18 +640,21 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
         inner.removeFromTop (6);
     }
 
-    text (g, line, inner.removeFromTop (16), 10.5f, t.textMute, juce::Justification::centredRight);
+    if (line.isNotEmpty())
+        text (g, line, inner.removeFromTop (16), 10.5f, t.textMute, juce::Justification::centredRight);
 
-    auto btnRow = inner.removeFromTop (28);
-    auto btn = btnRow.removeFromRight (120).withSizeKeepingCentre (120, 28);
-    const bool canAct = (state == Processor::updateAvailable);
-    g.setColour (canAct ? t.accent : t.panel);
-    g.fillRoundedRectangle (btn.toFloat(), 7.0f);
-    g.setColour (canAct ? t.accent : t.hair);
-    g.drawRoundedRectangle (btn.toFloat().reduced (0.5f), 7.0f, 1.0f);
-    text (g, canAct ? ar (u8"نزّله دلوقتي") : ar (u8"تمام"), btn, 11.5f,
-          canAct ? juce::Colours::white : t.text, juce::Justification::centred, true);
-    updateButton = btn;
+    if (button.isNotEmpty())
+    {
+        auto btnRow = inner.removeFromTop (28);
+        auto btn = btnRow.removeFromRight (120).withSizeKeepingCentre (120, 28);
+        const bool primary = (state == Processor::updateAvailable || state == Processor::updateDownloaded);
+        g.setColour (primary ? t.accent : t.panel);
+        g.fillRoundedRectangle (btn.toFloat(), 7.0f);
+        g.setColour (primary ? t.accent : t.hair);
+        g.drawRoundedRectangle (btn.toFloat().reduced (0.5f), 7.0f, 1.0f);
+        text (g, button, btn, 11.5f, primary ? juce::Colours::white : t.text, juce::Justification::centred, true);
+        updateButton = btn;
+    }
 }
 
 void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
@@ -609,22 +686,38 @@ void Editor::mouseExit (const juce::MouseEvent&)
 void Editor::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.getPosition();
-    for (int i = 0; i < 3; ++i)
-        if (themeArea[i].contains (p)) { proc.themeChoice = i; repaint(); return; }
-    for (int i = 0; i < 3; ++i)
-        if (tabArea[i].contains (p)) { proc.activeTab = i; repaint(); return; }
 
     if (updateButton.contains (p))
     {
-        if (proc.updateState() == Processor::updateAvailable) proc.startUpdateDownload();
-        else proc.dismissUpdate();
+        const int state = proc.updateState();
+        if (state == Processor::updateAvailable)      proc.startUpdateDownload();
+        else if (state == Processor::updateDownloaded) proc.startUpdateInstall();
+        else                                          proc.dismissUpdate();
         repaint();
         return;
     }
 
+    for (int i = 0; i < 3; ++i)
+        if (themeArea[i].contains (p)) { proc.themeChoice = i; repaint(); return; }
+
+    for (int i = 0; i < 3; ++i)
+        if (tabArea[i].contains (p)) { proc.activeTab = i; repaint(); return; }
+
     if (pickButton.contains (p)) { openChooser(); return; }
+    if (recArea.contains (p)) { toggleRecord(); return; }
     if (playArea.contains (p)) { proc.togglePlay(); repaint(); return; }
     if (fileArea.contains (p)) { openChooser(); return; }
+
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+    {
+        if (msArea[i].contains (p))
+        {
+            const bool mono = p.x < msArea[i].getCentreX();
+            proc.setStemMono (i, mono);
+            repaint();
+            return;
+        }
+    }
 
     if (proc.hasStems())
     {
@@ -638,26 +731,11 @@ void Editor::startDragOut (int stem)
     if (! proc.hasStems() || stem < 0 || stem >= StemSeparator::numStems)
         return;
 
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("FRTS Stem");
-    dir.createDirectory();
+    const auto f = proc.stemWavFile (stem);
 
-    auto f = dir.getChildFile (juce::String (StemSeparator::stemName (stem)) + ".wav");
-
-    if (auto os = std::unique_ptr<juce::FileOutputStream> (f.createOutputStream()))
-    {
-        juce::WavAudioFormat fmt;
-        std::unique_ptr<juce::AudioFormatWriter> w (
-            fmt.createWriterFor (os.get(), proc.rate(), 2, 24, {}, 0));
-
-        if (w != nullptr)
-        {
-            os.release();
-            w->writeFromAudioSampleBuffer (proc.stemBuffer (stem), 0, proc.stemBuffer (stem).getNumSamples());
-            w.reset();
-            juce::DragAndDropContainer::performExternalDragDropOfFiles (
-                juce::StringArray (f.getFullPathName()), false, this);
-        }
-    }
+    if (f.existsAsFile())
+        juce::DragAndDropContainer::performExternalDragDropOfFiles (
+            juce::StringArray (f.getFullPathName()), false, this);
 }
 
 void Editor::mouseDrag (const juce::MouseEvent& e)
@@ -686,12 +764,29 @@ void Editor::openChooser()
                          {
                              const auto f = fc.getResult();
                              if (f.existsAsFile())
-                             {
-                                 proc.loadFile (f);
-                                 proc.startSeparation();
-                                 repaint();
-                             }
+                                 loadAndSeparate (f);
                          });
+}
+
+void Editor::loadAndSeparate (const juce::File& f)
+{
+    proc.loadFile (f);
+    proc.startSeparation();
+    repaint();
+}
+
+void Editor::toggleRecord()
+{
+    if (proc.isCapturing())
+    {
+        proc.stopCapture();
+        proc.startSeparation();
+    }
+    else
+    {
+        proc.startCapture();
+    }
+    repaint();
 }
 
 bool Editor::isInterestedInFileDrag (const juce::StringArray& files)
@@ -707,14 +802,20 @@ bool Editor::isInterestedInFileDrag (const juce::StringArray& files)
 void Editor::filesDropped (const juce::StringArray& files, int, int)
 {
     if (files.isEmpty()) return;
-    proc.loadFile (juce::File (files[0]));
-    proc.startSeparation();
-    repaint();
+    loadAndSeparate (juce::File (files[0]));
 }
 
 void Editor::timerCallback()
 {
-    if (proc.isAnalysing() || proc.isPlaying()
+    if (proc.isCapturing() && proc.captureIsFull())
+    {
+        proc.stopCapture();
+        proc.startSeparation();
+        repaint();
+        return;
+    }
+
+    if (proc.isAnalysing() || proc.isPlaying() || proc.isCapturing()
         || proc.stemsState() == Processor::separatingStems
         || proc.updateState() == Processor::updateDownloading) repaint();
 }

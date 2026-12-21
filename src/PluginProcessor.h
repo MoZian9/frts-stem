@@ -40,6 +40,11 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    // the longest file that is loaded and separated in one go
+    static constexpr double maxSeconds = 600.0;
+    // the longest take that can be recorded from the host
+    static constexpr double maxCaptureSeconds = 180.0;
+
     // ---- the loaded beat -------------------------------------------------
     void loadFile (const juce::File& file);
     juce::String loadedName() const { return fileName; }
@@ -47,23 +52,44 @@ public:
     double rate() const { return audioRate; }
     double loadedSeconds() const;
     bool   hasAudio() const { return audio.getNumSamples() > 0; }
+    bool   wasTruncated() const { return truncated.load(); }
 
-    // separation state: the four rows are drawn only when this says ready
+    // ---- recording the host's own output ---------------------------------
+    // Captures whatever arrives on the input bus while armed, up to
+    // maxCaptureSeconds. Everything is allocated on the message thread when
+    // recording starts, so the audio thread only ever writes into memory it
+    // already owns.
+    void startCapture();
+    void stopCapture();                 // message thread: turns the take into the loaded beat
+    bool isCapturing() const { return capturing.load(); }
+    bool captureIsFull() const { return captureFull.load(); }
+    double captureSeconds() const;
+
+    // ---- separation ------------------------------------------------------
     enum StemState { noStems = 0, separatingStems = 1, stemsReady = 2, stemsFailed = 3 };
 
     int   stemsState() const { return stemState.load(); }
     float separationProgress() const { return stemProgress.load(); }
     bool  hasStems() const { return stemState.load() == stemsReady; }
 
-    const juce::AudioBuffer<float>& stemBuffer (int i) const { return stems[(size_t) juce::jlimit (0, 3, i)]; }
-    const std::vector<float>& stemPeaks (int i) const { return stemPk[(size_t) juce::jlimit (0, 3, i)]; }
+    bool  copyStem (int i, juce::AudioBuffer<float>& dest) const;
+    void  copyStemPeaks (int i, std::vector<float>& dest) const;
+    double stemSeconds (int i) const;
     juce::String separationError() const;
+
+    // mono/stereo per row: vocals and bass start mono, drums and other stereo
+    bool stemMono (int i) const { return monoStem[(size_t) juce::jlimit (0, 3, i)].load(); }
+    void setStemMono (int i, bool mono);
+
+    // A WAV of that stem on disk, ready to drag into the host. Written once
+    // after separation, rewritten only if the mono/stereo choice changed.
+    juce::File stemWavFile (int i);
 
     void startSeparation();
     void cancelSeparation();
     juce::File modelFile() const;
 
-    // preview playback of the loaded file through the plugin output
+    // ---- preview playback -------------------------------------------------
     void togglePlay (int stemIndex = -1);   // -1 = the loaded mix, 0..3 = a stem
     int  previewStem() const { return preview.load(); }
     bool   isPlaying() const { return playing.load(); }
@@ -71,58 +97,80 @@ public:
 
     const std::vector<float>& getPeaks() const { return peaks; }
 
-    Analysis getAnalysis() const { return analysis; }
+    Analysis getAnalysis() const;
     bool     isAnalysing() const { return analysing.load(); }
 
     // theme: 0 = follow the system, 1 = dark, 2 = light
     std::atomic<int> themeChoice { 0 };
     std::atomic<int> activeTab { 0 };
 
-    // ---- updates ---------------------------------------------------------
+    // ---- updates ----------------------------------------------------------
     enum UpdateState { updateIdle = 0, updateAvailable = 1, updateDownloading = 2,
-                       updateDownloaded = 3, updateFailed = 4 };
+                       updateDownloaded = 3, updateInstalling = 4, updateFailed = 5 };
 
     int updateState() const { return upState.load(); }
     float updateProgress() const { return upProgress.load(); }
     juce::String updateVersion() const;
     juce::String updateNote() const;
     void startUpdateDownload();
+    void startUpdateInstall();
     void checkForUpdate();
     void dismissUpdate() { upState = updateIdle; }
 
-    static constexpr const char* version = "1.1.0";
+    static constexpr const char* version = "1.2.0";
 
 private:
     void analyseAsync();
+    void exportStemToDisk (int i, bool mono);
+    void trimToLimit();
 
     juce::AudioFormatManager formats;
     juce::AudioBuffer<float> audio;
     double audioRate = 44100.0;
     juce::String fileName;
+    std::atomic<bool> truncated { false };
 
     std::vector<float> peaks;
 
+    // the four stems, and the lock that keeps the audio thread out while they change
+    mutable juce::CriticalSection stemLock;
     std::array<juce::AudioBuffer<float>, StemSeparator::numStems> stems;
     std::array<std::vector<float>, StemSeparator::numStems> stemPk;
+    std::array<double, StemSeparator::numStems> stemSecs {};
     std::atomic<int> stemState { noStems };
     std::atomic<float> stemProgress { 0.0f };
     std::atomic<bool> stemCancel { false };
     std::unique_ptr<std::thread> sepWorker;
     juce::String stemError;
 
+    std::array<std::atomic<bool>, StemSeparator::numStems> monoStem;
+    std::array<juce::File, StemSeparator::numStems> stemWav;
+    std::array<std::atomic<bool>, StemSeparator::numStems> stemWavMono;
+
+    // recording
+    juce::AudioBuffer<float> recBuf;
+    std::atomic<juce::int64> recWrite { 0 };
+    std::atomic<bool> capturing { false };
+    std::atomic<bool> captureFull { false };
+
+    // updates
     std::atomic<int> upState { updateIdle };
     std::atomic<float> upProgress { 0.0f };
     std::atomic<bool> upStop { false };
     std::unique_ptr<std::thread> upWorker;
+    std::unique_ptr<std::thread> upDownload;
     mutable juce::CriticalSection upLock;
     Updater::Manifest upManifest;
+    juce::File upSetup;
     juce::String upNote;
+
     std::atomic<bool> playing { false };
     std::atomic<juce::int64> playPos { 0 };
     std::atomic<int> preview { -1 };
 
     Analysis analysis;
     std::atomic<bool> analysing { false };
+    std::atomic<int> analysisGen { 0 };
     std::unique_ptr<std::thread> worker;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Processor)

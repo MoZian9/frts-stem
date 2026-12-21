@@ -5,6 +5,8 @@
 
 #if JUCE_WINDOWS
  #include <windows.h>
+ #include <shellapi.h>
+ #pragma comment(lib, "shell32.lib")
 #endif
 
 namespace frts
@@ -64,13 +66,72 @@ namespace
         }
         return dest.getSize() > 0;
     }
+
+    juce::String sha256Of (const juce::File& f)
+    {
+        juce::FileInputStream in (f);
+        if (! in.openedOk()) return {};
+        juce::SHA256 hash (in);
+        return hash.toHexString().toLowerCase();
+    }
+
+    // One download, used for both the setup program and the model.
+    juce::String fetchFile (const juce::String& url, const juce::File& part,
+                            juce::int64 expectSize, const juce::String& expectSha,
+                            const std::function<void (double)>& progress)
+    {
+        part.deleteFile();
+        part.getParentDirectory().createDirectory();
+
+        {
+            juce::URL u (url);
+            auto stream = u.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                                                   .withConnectionTimeoutMs (20000)
+                                                   .withNumRedirectsToFollow (4));
+            if (stream == nullptr) return "network";
+
+            juce::FileOutputStream os (part);
+            if (! os.openedOk()) return "disk";
+
+            char buf[65536];
+            juce::int64 written = 0;
+            for (;;)
+            {
+                const int n = stream->read (buf, (int) sizeof (buf));
+                if (n <= 0) break;
+                os.write (buf, (size_t) n);
+                written += n;
+                if (progress && expectSize > 0)
+                    progress (juce::jlimit (0.0, 1.0, (double) written / (double) expectSize));
+            }
+            os.flush();
+        }
+
+        if (expectSize > 0 && part.getSize() != expectSize)
+        {
+            part.deleteFile();
+            return "size";
+        }
+
+        if (expectSha.isNotEmpty())
+        {
+            if (sha256Of (part) != expectSha.toLowerCase())
+            {
+                part.deleteFile();
+                return "hash";
+            }
+        }
+
+        return {};
+    }
 }
 
-juce::File Updater::dataDir()    { return appDir(); }
-juce::File Updater::stagingDir() { return appDir().getChildFile ("updates"); }
-juce::File Updater::moduleFile() { return ownModule(); }
-juce::File Updater::backupFile() { return ownModule().getSiblingFile (ownModule().getFileName() + ".previous"); }
-juce::File Updater::pendingMarker() { return appDir().getChildFile ("update-pending"); }
+juce::File Updater::dataDir()      { return appDir(); }
+juce::File Updater::stagingDir()   { return appDir().getChildFile ("updates"); }
+juce::File Updater::modelsDir()    { return appDir().getChildFile ("models"); }
+juce::File Updater::pendingModel() { return modelsDir().getChildFile ("pending").getChildFile ("htdemucs_int8.onnx"); }
+juce::File Updater::moduleFile()   { return ownModule(); }
+juce::File Updater::updaterExe()   { return appDir().getChildFile ("bin").getChildFile ("FRTSStemUpdater.exe"); }
 
 juce::String Updater::installedVersion() { return JUCE_STRINGIFY (FRTS_VERSION); }
 
@@ -109,115 +170,128 @@ juce::String Updater::fetch (Manifest& out)
         return "manifest";
 
     out.version     = body.getProperty ("version", {}).toString();
-    out.binaryUrl   = body.getProperty ("binary_url", {}).toString();
-    out.binarySha256 = body.getProperty ("binary_sha256", {}).toString();
-    out.binarySize  = (juce::int64) body.getProperty ("binary_size", 0);
+    out.setupUrl    = body.getProperty ("setup_url", {}).toString();
+    out.setupSha256 = body.getProperty ("setup_sha256", {}).toString();
+    out.setupSize   = (juce::int64) body.getProperty ("setup_size", 0);
     out.modelUrl    = body.getProperty ("model_url", {}).toString();
     out.modelSha256 = body.getProperty ("model_sha256", {}).toString();
     out.modelSize   = (juce::int64) body.getProperty ("model_size", 0);
     out.notes       = body.getProperty ("notes", {}).toString();
 
-    if (out.version.isEmpty() || out.binaryUrl.isEmpty())
+    if (out.version.isEmpty() || out.setupUrl.isEmpty())
         return "manifest";
 
     return {};
 }
 
-juce::String Updater::download (const Manifest& m, bool model,
-                                const std::function<void (double)>& progress,
-                                juce::File& landed)
+juce::String Updater::downloadSetup (const Manifest& m,
+                                     const std::function<void (double)>& progress,
+                                     juce::File& landed)
 {
-    const auto url  = model ? m.modelUrl  : m.binaryUrl;
-    const auto sha  = model ? m.modelSha256 : m.binarySha256;
-    const auto size = model ? m.modelSize : m.binarySize;
+    if (m.setupUrl.isEmpty())
+        return "manifest";
 
-    if (url.isEmpty()) return "nothing";
+    auto part = stagingDir().getChildFile ("setup.part");
+    const auto err = fetchFile (m.setupUrl, part, m.setupSize, m.setupSha256, progress);
+    if (err.isNotEmpty())
+        return err;
 
-    auto dir = model ? appDir().getChildFile ("models") : stagingDir();
-    dir.createDirectory();
-
-    auto part = dir.getChildFile (model ? "model.part" : "binary.part");
-    part.deleteFile();
-
-    {
-        juce::URL u (url);
-        auto stream = u.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                               .withConnectionTimeoutMs (20000)
-                                               .withNumRedirectsToFollow (4));
-        if (stream == nullptr) return "network";
-
-        juce::FileOutputStream os (part);
-        if (! os.openedOk()) return "disk";
-
-        char buf[65536];
-        juce::int64 written = 0;
-        for (;;)
-        {
-            const int n = stream->read (buf, (int) sizeof (buf));
-            if (n <= 0) break;
-            os.write (buf, (size_t) n);
-            written += n;
-            if (progress && size > 0)
-                progress (juce::jlimit (0.0, 1.0, (double) written / (double) size));
-        }
-        os.flush();
-    }
-
-    if (size > 0 && part.getSize() != size)
-    {
-        part.deleteFile();
-        return "size";
-    }
-
-    if (sha.isNotEmpty())
-    {
-        juce::FileInputStream in (part);
-        if (! in.openedOk()) return "disk";
-        juce::SHA256 hash (in);
-        const auto got = hash.toHexString().toLowerCase();
-        if (got != sha.toLowerCase())
-        {
-            part.deleteFile();
-            return "hash";
-        }
-    }
-
-    landed = model ? appDir().getChildFile ("models").getChildFile ("htdemucs_int8.onnx") : stagingDir().getChildFile ("FRTS Stem.vst3");
+    landed = stagingDir().getChildFile ("FRTS-Stem-Setup-" + m.version + ".exe");
     landed.deleteFile();
-    if (! part.moveFileTo (landed)) return "disk";
+    if (! part.moveFileTo (landed))
+        return "disk";
 
     return {};
 }
 
-juce::String Updater::stageBinaryForNextStart (const juce::File& staged, const Manifest&)
+juce::String Updater::stageModel (const Manifest& m, const std::function<void (double)>& progress)
 {
-    auto live = moduleFile();
-    if (live == juce::File() || ! live.existsAsFile()) return "module";
-    if (! staged.existsAsFile()) return "staged";
+    if (m.modelUrl.isEmpty() || m.modelSha256.isEmpty())
+        return "manifest";
 
-    auto bak = backupFile();
-    bak.deleteFile();
+    auto part = modelsDir().getChildFile ("pending").getChildFile ("model.part");
+    const auto err = fetchFile (m.modelUrl, part, m.modelSize, m.modelSha256, progress);
+    if (err.isNotEmpty())
+        return err;
 
-    // Windows keeps the loaded image; renaming it is allowed, deleting it is not
-    if (! live.moveFileTo (bak)) return "backup";
-    if (! staged.copyFileTo (live))
-    {
-        bak.moveFileTo (live);
-        return "swap";
-    }
+    auto landed = pendingModel();
+    landed.deleteFile();
+    if (! part.moveFileTo (landed))
+        return "disk";
 
-    pendingMarker().replaceWithText (installedVersion());
     return {};
 }
+
+void Updater::applyPendingModel()
+{
+    auto pending = pendingModel();
+    if (! pending.existsAsFile())
+        return;
+
+    auto live = modelsDir().getChildFile ("htdemucs_int8.onnx");
+    live.deleteFile();
+
+    if (! pending.moveFileTo (live))
+        return;   // stays pending; the next separation tries again
+}
+
+#if JUCE_WINDOWS
+juce::String Updater::launchInstaller (const juce::File& setup)
+{
+    if (! setup.existsAsFile())
+        return "setup";
+
+    const auto exe = updaterExe();
+    if (! exe.existsAsFile())
+        return "updater";
+
+    const juce::String params = "--pid " + juce::String ((int) GetCurrentProcessId())
+                                + " --setup \"" + setup.getFullPathName() + "\"";
+
+    // the strings have to outlive the call, so they are kept in locals
+    const auto exePath = exe.getFullPathName();
+    const auto paramz  = params;
+
+    SHELLEXECUTEINFOW sei {};
+    sei.cbSize       = sizeof (sei);
+    sei.fMask        = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    sei.lpVerb       = L"runas";
+    sei.lpFile       = exePath.toWideCharPointer();
+    sei.lpParameters = paramz.toWideCharPointer();
+    sei.nShow        = SW_SHOWNORMAL;
+
+    if (! ShellExecuteExW (&sei))
+        return "elevation";    // includes the user pressing No on the UAC prompt
+
+    if (sei.hProcess != nullptr)
+        CloseHandle (sei.hProcess);
+
+    return {};
+}
+#else
+juce::String Updater::launchInstaller (const juce::File&) { return "windows"; }
+#endif
 
 void Updater::settleOnStart()
 {
-    auto marker = pendingMarker();
-    if (! marker.existsAsFile()) return;
+    // a leftover staging folder from an interrupted download is harmless, but a
+    // half written part file is not: drop those at every start
+    auto dir = stagingDir();
+    if (dir.isDirectory())
+        for (const auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.part"))
+            f.deleteFile();
+}
 
-    // A swap happened last time. If this build started, it is good: drop the backup.
-    auto bak = backupFile();
-    if (bak.existsAsFile()) bak.deleteFile();
-    marker.deleteFile();
+void Updater::cleanupStaging()
+{
+    auto dir = stagingDir();
+    if (! dir.isDirectory())
+        return;
+
+    const auto cutoff = juce::Time::getCurrentTime() - juce::RelativeTime::days (14);
+
+    for (const auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.exe"))
+        if (f.getLastModificationTime() < cutoff)
+            f.deleteFile();
 }
 }

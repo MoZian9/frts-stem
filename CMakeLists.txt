@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.1.0 LANGUAGES C CXX)
+project(FRTSStem VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,7 @@ juce_add_plugin(FRTSStem
     PLUGIN_CODE Fstm
     FORMATS VST3
     PRODUCT_NAME "FRTS Stem"
-    VERSION 1.1.0
+    VERSION 1.2.0
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -79,6 +79,17 @@ if (WIN32)
         COMMENT "copying onnxruntime.dll into the VST3 bundle")
 endif()
 
+# ---- the update helper ------------------------------------------------------
+# A tiny Win32 program, no JUCE: it waits for the host process to exit, keeps the
+# build it replaces, and runs the setup silently. It is the only part of the
+# update that needs elevation, and it is installed next to the data, not the plugin.
+if (WIN32)
+    add_executable(FRTSStemUpdater src/updater/UpdaterMain.cpp)
+    set_target_properties(FRTSStemUpdater PROPERTIES WIN32_EXECUTABLE TRUE)
+    target_compile_definitions(FRTSStemUpdater PRIVATE UNICODE _UNICODE)
+    target_link_libraries(FRTSStemUpdater PRIVATE shell32)
+endif()
+
 if (MSVC)
     # the whole UI is Arabic: source and execution charset must both be UTF-8
     target_compile_options(FRTSStem PRIVATE /utf-8)
@@ -90,7 +101,7 @@ target_compile_definitions(FRTSStem PRIVATE
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.1.0")
+    FRTS_VERSION="1.2.0")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets

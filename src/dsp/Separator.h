@@ -8,6 +8,12 @@ namespace frts
 {
 // Thin wrapper over the vendored demucs-onnx library: takes the loaded mix,
 // returns four stems at the mix's sample rate.
+//
+// The model decides the order of its sources and its sidecar says what they are
+// (htdemucs emits drums, bass, other, vocals). Every index this class hands back
+// is in the plugin's own order: vocals, drums, bass, other. The mapping happens
+// inside run(), from the names, so a different graph with a different order
+// still lands in the right row.
 class StemSeparator
 {
 public:
