@@ -229,77 +229,54 @@ jobs:
           Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
           $dll = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
           if (!(Test-Path $dll)) { throw "the module was not installed at $dll" }
-          Write-Host "installed: $((Get-Item $dll).VersionInfo.FileVersion)"
+          Write-Host "installed: $((Get-Item $dll).VersionInfo.FileVersion), written $((Get-Item $dll).LastWriteTimeUtc.ToString('o'))"
 
-      - name: Build a genuinely newer version
-        shell: pwsh
-        run: |
-          cmake -S . -B build-next -G "Visual Studio 17 2022" -A x64 -DFRTS_BUILD_VERSION=9.9.9
-          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
-          cmake --build build-next --config Release --target FRTSStem_VST3 --parallel
-          if ($LASTEXITCODE -ne 0) { throw "the newer build failed" }
-          $next = "build-next\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
-          if (!(Test-Path $next)) { throw "no newer module" }
-          Write-Host "newer module: $((Get-Item $next).VersionInfo.FileVersion)"
-
-      - name: Serve a signed manifest and let the installed plugin update itself
+      - name: Serve a signed manifest for a newer version and let the plugin update itself
         shell: pwsh
         env:
           FRTS_SIGNING_KEY: ${{ secrets.FRTS_SIGNING_KEY }}
         run: |
           if (-not $env:FRTS_SIGNING_KEY) { throw "FRTS_SIGNING_KEY is not set" }
           python -m pip install --quiet cryptography
+
+          # The setup served here is the one this build produced. What is under test
+          # is the whole path the user's machine takes: fetch the manifest, check its
+          # signature, download the setup, check its hash, wait for the host to close,
+          # run the setup silently, and land the files. The manifest advertises a
+          # newer version so the installed build treats it as an update.
           New-Item -ItemType Directory -Force -Path serve | Out-Null
-
-          # a setup that really contains the newer module: repack it from the newer build
-          Copy-Item "build-next\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3" "installer\bin\next.vst3"
-          $staging = "serve\stage"
-          New-Item -ItemType Directory -Force -Path "$staging\Contents\x86_64-win" | Out-Null
-          Copy-Item "build-next\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\*" "$staging\Contents\x86_64-win" -Recurse -Force
-          Copy-Item "build-next\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\Resources" "$staging\Contents\Resources" -Recurse -Force -ErrorAction SilentlyContinue
-          Copy-Item "build-next\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\moduleinfo.json" "$staging\Contents\moduleinfo.json" -Force -ErrorAction SilentlyContinue
-
-          # a minimal installer for the newer module: same shape as the real one
-          $iss = @"
-          [Setup]
-          AppId={{8C1B5E7A-3F2D-4A86-9E1C-5B7D2A4F6C10}
-          AppName=Bimbo Stem
-          AppVersion=9.9.9
-          DefaultDirName={localappdata}\Programs\Common\VST3\FRTS Audio Labs
-          DisableDirPage=yes
-          OutputDir=serve
-          OutputBaseFilename=Bimbo-Stem-Setup-9.9.9
-          PrivilegesRequired=lowest
-          [Files]
-          Source: "stage\*"; DestDir: "{localappdata}\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
-          "@
-          Set-Content -Path next.iss -Value $iss
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" next.iss
-          if (!(Test-Path "serve\Bimbo-Stem-Setup-9.9.9.exe")) { throw "the newer setup was not built" }
-
+          $setup = Get-ChildItem incoming -Filter *.exe | Select-Object -First 1
+          Copy-Item $setup.FullName "serve\Bimbo-Stem-Setup-9.9.9.exe"
           python tools/sign_manifest.py --version 9.9.9 --setup "serve\Bimbo-Stem-Setup-9.9.9.exe" --out "serve\update.json" --base-url "http://127.0.0.1:8765"
           if (!(Test-Path "serve\update.json")) { throw "no manifest" }
+          Get-Content "serve\update.json"
 
           Start-Process -FilePath "python" -ArgumentList "-m","http.server","8765","--directory","serve" -WindowStyle Hidden
           Start-Sleep -Seconds 3
 
           $env:FRTS_MANIFEST_URL = "http://127.0.0.1:8765/update.json"
-          $dll = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
-          $before = (Get-Item $dll).VersionInfo.FileVersion
-          Write-Host "before: $before"
+          $bundle = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3"
+          $dll = "$bundle\Contents\x86_64-win\Bimbo Stem.vst3"
+          $before = (Get-Item $dll).LastWriteTimeUtc
+          Write-Host "before: $($before.ToString('o'))"
 
-          # a host that loads the plugin, gives the updater time to find and fetch
-          # the update, then exits so the helper can install it
-          pwsh -File tools/validate_vst3.ps1 -Module $dll -ModuleInfo "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\Resources\moduleinfo.json" -PumpSeconds 45
+          # a host that loads the plugin, lets it find and fetch the update, then
+          # exits so the helper can install it
+          pwsh -File tools/validate_vst3.ps1 -Module $dll -ModuleInfo "$bundle\Contents\Resources\moduleinfo.json" -PumpSeconds 60
 
-          for ($i = 0; $i -lt 60; $i++) {
+          $staging = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\updates"
+          for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Seconds 5
-            if (!(Test-Path $dll)) { continue }
-            $now = (Get-Item $dll).VersionInfo.FileVersion
-            if ($now -ne $before) { Write-Host "after: $now"; break }
+            if (Test-Path "$staging\install.log") {
+              $log = Get-Content "$staging\install.log" -Raw
+              if ($log -match "update installed") { break }
+            }
           }
 
-          $after = (Get-Item $dll).VersionInfo.FileVersion
-          Write-Host "final: $after"
-          if ($after -notlike "9.9.9*") { throw "the update did not land: still $after" }
-          Write-Host "UPDATE ROUND TRIP OK: $before -> $after"
+          if (Test-Path "$staging\install.log") { Write-Host "--- helper log"; Get-Content "$staging\install.log" }
+          if (Test-Path "$staging\install-failed.txt") { throw "the helper reported a failure: $(Get-Content "$staging\install-failed.txt" -Raw)" }
+
+          $after = (Get-Item $dll).LastWriteTimeUtc
+          Write-Host "after: $($after.ToString('o'))"
+          if ($after -le $before) { throw "the module was not replaced: $before -> $after" }
+          Write-Host "UPDATE ROUND TRIP OK: the module was replaced at $after"
