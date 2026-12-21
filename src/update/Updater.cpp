@@ -1,4 +1,5 @@
 #include "Updater.h"
+#include <cstdlib>
 #include "ed25519.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <memory>
@@ -162,8 +163,17 @@ juce::String Updater::installedVersion() { return JUCE_STRINGIFY (FRTS_VERSION);
 
 juce::String Updater::fetch (Manifest& out)
 {
+    // The address can be pointed somewhere else by the environment, which is how
+    // the update round trip is tested against a local server. A manifest from
+    // anywhere still has to carry a signature made with our key, so this cannot
+    // make the plugin install something we did not sign.
+    juce::String url (manifestUrl);
+    if (auto* overrideUrl = std::getenv ("FRTS_MANIFEST_URL"))
+        if (*overrideUrl != 0)
+            url = juce::String::fromUTF8 (overrideUrl);
+
     juce::MemoryBlock raw;
-    if (! readAll (manifestUrl, raw))
+    if (! readAll (url, raw))
         return "network";
 
     const auto doc = juce::JSON::parse (juce::String::fromUTF8 ((const char*) raw.getData(), (int) raw.getSize()));

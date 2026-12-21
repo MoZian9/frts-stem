@@ -81,6 +81,19 @@ Processor::Processor()
             if (upStop.load()) break;
             checkForUpdate();
 
+            // a found update is fetched and handed over without waiting for a
+            // click: the helper installs it once the host has closed
+            if (upState.load() == updateAvailable)
+            {
+                startUpdateDownload();
+
+                if (upDownload && upDownload->joinable())
+                    upDownload->join();
+            }
+
+            if (upState.load() == updateDownloaded && ! upStop.load())
+                startUpdateInstall();
+
             for (int s = 0; s < 300 && ! upStop.load(); ++s)
                 std::this_thread::sleep_for (std::chrono::seconds (1));
         }

@@ -7,7 +7,7 @@
 # classes, and creates and releases one instance through the raw vtable, with no
 # search path help, the way a scanner does it.
 
-param([Parameter(Mandatory=$true)][string]$Module, [string]$ModuleInfo)
+param([Parameter(Mandatory=$true)][string]$Module, [string]$ModuleInfo, [int]$PumpSeconds = 0)
 
 $ErrorActionPreference = "Stop"
 
@@ -92,6 +92,13 @@ try {
 
   if ($result -ne 0) { throw "createInstance returned $result (0 is kResultOk)" }
   if ($obj -eq [IntPtr]::Zero) { throw "createInstance reported success but returned no object" }
+
+  # keep the instance alive so background work inside it (an update check, a
+  # download) has a real chance to run, the way it would in a host
+  if ($PumpSeconds -gt 0) {
+    Write-Host "holding the instance for $PumpSeconds seconds"
+    Start-Sleep -Seconds $PumpSeconds
+  }
 
   $objVtbl = [System.Runtime.InteropServices.Marshal]::ReadIntPtr($obj)
   $release = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer(
