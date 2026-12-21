@@ -111,6 +111,11 @@ jobs:
           $model = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\models\htdemucs_int8.onnx"
           if (!(Test-Path $model)) { throw "the model was not installed to $model" }
           Write-Host "installed: $model ($((Get-Item $model).Length) bytes)"
+          foreach ($m in @("beat_this_small0.onnx", "logmel.onnx", "skey.onnx")) {
+            $p = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\models\$m"
+            if (!(Test-Path $p)) { throw "the analyser model $m was not installed to $p" }
+            Write-Host "installed: $p ($((Get-Item $p).Length) bytes)"
+          }
           $updater = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\bin\BimboStemUpdater.exe"
           if (!(Test-Path $updater)) { throw "the update helper was not installed to $updater" }
           Write-Host "installed: $updater ($((Get-Item $updater).Length) bytes)"

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <algorithm>
 #include <mutex>
+#include <memory>
 
 namespace frts
 {
