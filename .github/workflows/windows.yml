@@ -44,6 +44,25 @@ jobs:
         shell: pwsh
         run: Get-ChildItem -Recurse build/FRTSStem_artefacts | Select-Object FullName, Length | Format-Table -AutoSize
 
+      - name: Fetch the analyser models
+        shell: pwsh
+        run: |
+          # Beat This! (MIT) for beats and tempo, its log-mel front end, and S-KEY
+          # (MIT) for key. Each is pinned by the SHA-256 published with it.
+          New-Item -ItemType Directory -Force -Path "installer\model" | Out-Null
+          $models = @(
+            @{ name = "beat_this_small0.onnx"; url = "https://huggingface.co/nilsbc/beat-this-onnx/resolve/main/beat_this_small0.onnx"; sha = "53fda6e96afae7f44d898fa5f020272eda967a92839306bf7a3d0898fb8a0d9a" },
+            @{ name = "logmel.onnx";           url = "https://huggingface.co/nilsbc/beat-this-onnx/resolve/main/logmel.onnx";           sha = "f5afa499f5a42b05ea89a214561170cd4b76f92d67d3227f7c9833e8d79bbb43" },
+            @{ name = "skey.onnx";             url = "https://huggingface.co/musetric/skey-onnx/resolve/main/skey.onnx";             sha = "5113c1378c1007c8559fcb767593366ba9794397b060535eb80a113db50530fc" }
+          )
+          foreach ($m in $models) {
+            $out = "installer\model\$($m.name)"
+            Invoke-WebRequest -Uri $m.url -OutFile $out -UseBasicParsing
+            $got = (Get-FileHash -Algorithm SHA256 $out).Hash.ToLower()
+            if ($got -ne $m.sha) { throw "$($m.name) does not match its published SHA-256: got $got" }
+            Write-Host "$($m.name) verified, $((Get-Item $out).Length) bytes"
+          }
+
       - name: Fetch the model
         shell: pwsh
         run: |

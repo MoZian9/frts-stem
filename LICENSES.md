@@ -16,3 +16,11 @@ Third-party components:
 
 Full licence texts for the vendored components are in `third_party/*/LICENSE`.
 The model is downloaded or installed separately and is not part of the plugin binary.
+| Beat This! (beat and downbeat tracking) | beats and tempo | MIT | https://github.com/CPJKU/beat_this |
+| Beat This! ONNX conversion | model files | MIT | https://huggingface.co/nilsbc/beat-this-onnx |
+| S-KEY (musical key detection) | key | MIT | https://github.com/deezer/skey |
+| S-KEY ONNX conversion | model file | MIT | https://huggingface.co/musetric/skey-onnx |
+
+The beat and key models are MIT-licensed and run locally on the ONNX Runtime that
+already ships with the plugin. They are downloaded at build time and pinned by
+SHA-256; nothing is fetched at run time and no audio leaves the machine.
