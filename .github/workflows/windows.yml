@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.5.3"
+  VERSION: "1.5.4"
 
 jobs:
   build:
@@ -161,7 +161,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if (-not $?) {
-            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "1.5.3 installs cleanly over an earlier version: all plugin data (model, update helper, staging) now lives in the user profile under %LOCALAPPDATA%\\FRTS Audio Labs\\Bimbo Stem instead of ProgramData, which earlier versions created admin-only and which made the update helper impossible to replace without elevation (error code 5). The setup ends a leftover BimboStemUpdater.exe before it touches any file, schedules a locked file for replacement at the next start instead of failing, and the helper now runs one instance at a time. Tempo no longer reports 0 BPM on a track whose onsets are soft: it reports its strongest periodicity at low confidence. Everything from 1.5.1 is here: stem rows play with a moving position, stems are stereo by default with mono as a real single-channel file, the tabs select the work, the approved scale, the cherries and FRTS Audio Labs in the footer, the check-for-update control, and a per-user install so updates install silently.""
+            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "The company block and the update control leave the footer: the cherry from the FRTS logo now sits in the header next to the theme buttons, and pressing it opens an info card with the company, the running version and the check-for-update action. If an older copy is still under Program Files, the card says so and where it is, because that copy is what a host keeps loading until it is gone. An update that cannot be applied now says what blocked it instead of a dead-end dialog. Under it all, 1.5.3 already moved every plugin file into the user profile (%LOCALAPPDATA%\\FRTS Audio Labs\\Bimbo Stem), ended a leftover update helper before installing, scheduled locked files for the next start instead of failing, and stopped tempo reporting 0 BPM on soft material.""
           }
           gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 

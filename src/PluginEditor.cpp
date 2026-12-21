@@ -60,7 +60,7 @@ void Editor::paint (juce::Graphics& g)
 
     // every hit area is rebuilt each frame, so a control that is not on screen
     // cannot be clicked where it used to be
-    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; pickButton = {}; checkButton = {};
+    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; pickButton = {}; checkButton = {}; infoButton = {};
     for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; stemPlayArea[i] = {}; }
 
     const int tab = proc.activeTab.load();
@@ -90,6 +90,9 @@ void Editor::paint (juce::Graphics& g)
 
     paintFooter (g, foot);
     paintUpdate (g, getLocalBounds().withTrimmedBottom (footH));
+
+    if (infoOpen)
+        paintInfoCard (g);
 
     g.setColour (t.border);
     g.drawRect (getLocalBounds(), 1);
@@ -127,6 +130,24 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.fillRoundedRectangle (themeArea[i].toFloat(), 5.0f);
         g.setColour (on ? t.border : t.hair);
         g.drawRoundedRectangle (themeArea[i].toFloat().reduced (0.5f), 5.0f, 1.0f);
+    }
+
+    // the company mark, as an icon next to the theme buttons
+    if (cherries.isValid())
+    {
+        const int h = 26;
+        auto ic = juce::Rectangle<int> (x + 3 * cellW + 10, r.getY() + (barH - h) / 2, h, h);
+        infoButton = ic;
+        if (infoOpen)
+        {
+            g.setColour (t.tabOn);
+            g.fillRoundedRectangle (ic.toFloat().expanded (4.0f), 6.0f);
+        }
+        juce::Rectangle<float> m (0.0f, 0.0f, 0.0f, (float) h);
+        m.setWidth (h * (float) cherries.getWidth() / (float) cherries.getHeight());
+        m.setX ((float) ic.getX());
+        m.setY ((float) ic.getY());
+        g.drawImage (cherries, m);
     }
 
     for (int i = 0; i < 3; ++i)
@@ -625,8 +646,9 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
             button = ar (u8"تمام");
             break;
         default:
-            title = ar (u8"التحديث مش تمام");
-            line  = proc.updateNote();
+            title = ar (u8"التحديث محصلش");
+            line  = proc.updateNote().isNotEmpty() ? proc.updateNote()
+                                                   : ar (u8"حاجة منعت التحديث. النسخة اللي عندك شغالة عادي.");
             button = ar (u8"تمام");
             break;
     }
@@ -681,42 +703,97 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
 
-    auto inner = r.reduced (pad, 0);
+    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"), r.reduced (pad, 0), 11.5f, t.textMute, juce::Justification::centredLeft);
+    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 12.5f, t.textMute, juce::Justification::centredRight);
+}
 
-    // company block, at the reading end of the bar: the cherries from his own
-    // logo, unmodified, with the company name beside them and nothing under it
+// The company and the update control live behind the cherry in the header, so
+// nothing is squeezed into the footer where it cannot be read.
+void Editor::paintInfoCard (juce::Graphics& g)
+{
+    const auto t = theme();
+    const auto all = getLocalBounds();
+
+    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    g.fillRect (all);
+
+    auto card = juce::Rectangle<int> (0, 0, juce::jmin (all.getWidth() - 2 * pad, 420), 244);
+    card.setPosition (all.getRight() - pad - card.getWidth(), barH + 8);
+
+    juce::Path cp;
+    cp.addRoundedRectangle (card.toFloat(), 12.0f);
+    g.setColour (t.panelAlt);
+    g.fillPath (cp);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 12.0f, 1.0f);
+
+    auto inner = card.reduced (18, 16);
+
+    // the cherry mark on its own, then the company name, and nothing under it
     if (cherries.isValid())
     {
-        const int h = juce::jmin (22, r.getHeight() - 8);
-        auto m = juce::Rectangle<float> (0.0f, 0.0f, 0.0f, (float) h);
+        const int h = 54;
+        juce::Rectangle<float> m (0.0f, 0.0f, 0.0f, (float) h);
         m.setWidth (h * (float) cherries.getWidth() / (float) cherries.getHeight());
         m.setX ((float) inner.getRight() - m.getWidth());
-        m.setY ((float) r.getY() + ((float) r.getHeight() - m.getHeight()) * 0.5f);
+        m.setY ((float) inner.getY());
         g.drawImage (cherries, m);
 
-        auto label = inner.withRight ((int) m.getX() - 8).withWidth (150);
-        text (g, "FRTS Audio Labs", label, 13.0f, t.textDim, juce::Justification::centredRight, true);
-        inner = inner.withRight ((int) m.getX() - 158);
+        auto nameArea = inner.withRight ((int) m.getX() - 12).withHeight (34);
+        text (g, "FRTS Audio Labs", nameArea, 19.0f, t.text, juce::Justification::centredRight, true);
+        text (g, "Bimbo Stem", inner.withRight ((int) m.getX() - 12).withTrimmedTop (34).withHeight (22),
+              13.0f, t.textDim, juce::Justification::centredRight, true);
+        inner.removeFromTop (h + 12);
     }
 
-    // the update control sits in the footer, so it is always reachable
-    const juce::String checkLabel = ar (u8"تحقق من التحديث");
-    const int w = 156;
-    checkButton = juce::Rectangle<int> (inner.getRight() - w, r.getY() + 4, w, r.getHeight() - 9);
+    g.setColour (t.hair);
+    g.fillRect (inner.getX(), inner.getY(), inner.getWidth(), 1);
+    inner.removeFromTop (12);
+
+    text (g, ar (u8"النسخة ") + "v" + juce::String (Processor::version),
+         inner.removeFromTop (20), 13.0f, t.textDim, juce::Justification::centredRight);
+    text (g, ar (u8"VST3 · 64-bit · اتقسم على جهازك"),
+         inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centredRight);
+
+    // an older copy under Program Files would win the host's scan and keep the
+    // old build on screen; say where it is instead of letting him guess
     {
-        juce::Path cp;
-        cp.addRoundedRectangle (checkButton.toFloat(), 6.0f);
-        g.setColour (t.panel);
-        g.fillPath (cp);
-        g.setColour (t.hair);
-        g.drawRoundedRectangle (checkButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
-        text (g, checkLabel, checkButton, 12.5f, t.text, juce::Justification::centred, true);
+        auto stale = juce::File::getSpecialLocation (juce::File::commonProgramFilesDirectory)
+                       .getChildFile ("VST3").getChildFile ("FRTS Audio Labs");
+        if (stale.isDirectory())
+        {
+            text (g, ar (u8"نسخة قديمة لسه في Program Files، امسحها عشان البلاجن يبقى واحد"),
+                 inner.removeFromTop (34), 11.5f, juce::Colours::orange, juce::Justification::centredRight, true);
+        }
     }
 
-    text (g, "v" + juce::String (Processor::version) + " · VST3",
-          inner.withRight (checkButton.getX() - 14), 12.5f, t.textMute, juce::Justification::centredRight);
-    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"),
-          inner.withRight (checkButton.getX() - 120), 11.5f, t.textMute, juce::Justification::centredLeft);
+    inner.removeFromTop (8);
+
+    // what the update check found, in plain words
+    const int state = proc.updateState();
+    juce::String status;
+    switch (state)
+    {
+        case Processor::updateAvailable:   status = ar (u8"فيه تحديث ") + proc.updateVersion(); break;
+        case Processor::updateDownloading: status = ar (u8"بينزّل التحديث"); break;
+        case Processor::updateDownloaded:  status = ar (u8"التحديث اتنزّل، جاهز يتثبت"); break;
+        case Processor::updateInstalling:  status = ar (u8"هيتثبت لما تقفل البرنامج"); break;
+        case Processor::updateFailed:      status = proc.updateNote(); break;
+        default: break;
+    }
+
+    if (status.isNotEmpty())
+        text (g, status, inner.removeFromTop (22), 12.0f,
+              state == Processor::updateFailed ? juce::Colours::orange : t.text, juce::Justification::centredRight, true);
+
+    checkButton = juce::Rectangle<int> (inner.getX(), inner.getBottom() - 38, inner.getWidth(), 38);
+    {
+        juce::Path bp;
+        bp.addRoundedRectangle (checkButton.toFloat(), 8.0f);
+        g.setColour (t.accent);
+        g.fillPath (bp);
+        text (g, ar (u8"تحقق من التحديث"), checkButton, 14.0f, juce::Colours::white, juce::Justification::centred, true);
+    }
 }
 
 void Editor::resized() {}
@@ -740,9 +817,20 @@ void Editor::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.getPosition();
 
-    if (checkButton.contains (p))
+    if (infoButton.contains (p))
     {
-        proc.checkForUpdate();
+        infoOpen = ! infoOpen;
+        repaint();
+        return;
+    }
+
+    if (infoOpen)
+    {
+        if (checkButton.contains (p))
+            proc.checkForUpdate();
+        else
+            infoOpen = false;
+
         repaint();
         return;
     }
