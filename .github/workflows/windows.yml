@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.2.1"
+  VERSION: "1.3.0"
 
 jobs:
   build:
@@ -32,6 +32,13 @@ jobs:
 
       - name: Build
         run: cmake --build build --config Release --target FRTSStem_VST3 FRTSStemUpdater --parallel 4
+
+      - name: Check the module imports nothing but Windows
+        shell: pwsh
+        run: |
+          $module = "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3"
+          python tools/check_imports.py "$module"
+          if ($LASTEXITCODE -ne 0) { throw "the module imports something that may not be on the user's machine" }
 
       - name: Check artefacts
         shell: pwsh
@@ -89,35 +96,44 @@ jobs:
           if (!(Test-Path $updater)) { throw "the update helper was not installed to $updater" }
           Write-Host "installed: $updater ($((Get-Item $updater).Length) bytes)"
 
-      - name: Load the installed plugin
+      - name: Load the installed plugin the way a host scanner does
         shell: pwsh
         run: |
+          # A scanner loads the module by full path with no search path help, in its
+          # own environment. Cubase does exactly this, and it is what put 1.0.x on the
+          # blocklist. Nothing here may depend on the machine.
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
           $dll = "C:\Program Files\Common Files\VST3\FRTS\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3"
           Add-Type @"
           using System; using System.Runtime.InteropServices;
           public static class Ldr {
             [DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)]
-            public static extern IntPtr LoadLibraryExW(string p, IntPtr h, uint f);
+            public static extern IntPtr LoadLibraryW(string p);
             [DllImport("kernel32", SetLastError=true)]
             public static extern IntPtr GetProcAddress(IntPtr h, string n);
             [DllImport("kernel32")] public static extern bool FreeLibrary(IntPtr h);
             [DllImport("kernel32")] public static extern uint GetLastError();
           }
           public delegate bool InitDllFn();
+          public delegate bool ExitDllFn();
           public delegate IntPtr GetFactoryFn();
           "@
-          $h = [Ldr]::LoadLibraryExW($dll, [IntPtr]::Zero, 0x8)
-          if ($h -eq [IntPtr]::Zero) { throw "LoadLibraryEx failed with error $([Ldr]::GetLastError())" }
+          $h = [Ldr]::LoadLibraryW($dll)
+          if ($h -eq [IntPtr]::Zero) { throw "LoadLibrary failed with error $([Ldr]::GetLastError())" }
+          foreach ($export in @("InitDll", "ExitDll", "GetPluginFactory")) {
+            if ([Ldr]::GetProcAddress($h, $export) -eq [IntPtr]::Zero) { throw "no $export export" }
+          }
           $init = [Ldr]::GetProcAddress($h, "InitDll")
-          if ($init -eq [IntPtr]::Zero) { throw "no InitDll export" }
-          $gp = [Ldr]::GetProcAddress($h, "GetPluginFactory")
-          if ($gp -eq [IntPtr]::Zero) { throw "no GetPluginFactory export" }
+          $exit = [Ldr]::GetProcAddress($h, "ExitDll")
+          $gp   = [Ldr]::GetProcAddress($h, "GetPluginFactory")
           $initFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($init, [InitDllFn])
           if (-not $initFn.Invoke()) { throw "InitDll returned false" }
           $gpFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($gp, [GetFactoryFn])
           $factory = $gpFn.Invoke()
           if ($factory -eq [IntPtr]::Zero) { throw "GetPluginFactory returned null" }
-          Write-Host "module loaded, InitDll ok, factory at $factory"
+          $exitFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($exit, [ExitDllFn])
+          $exitFn.Invoke() | Out-Null
+          Write-Host "loaded with no search path help, InitDll ok, factory at $factory, ExitDll ok"
           [Ldr]::FreeLibrary($h) | Out-Null
 
       - name: SHA-256
@@ -134,7 +150,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "FRTS Stem $env:VERSION" --notes "Plain VST3 effect, one main bus of the same width in and out, mono through 7.1, fixed window that follows the host scale. Stems land in the right rows (the model emits drums, bass, other, vocals), files longer than a minute load in full, mono/stereo per stem is real, recording from the host works, the tabs change what is on screen, and updates install through the setup program instead of writing into Program Files."
+            gh release create $tag --title "FRTS Stem $env:VERSION" --notes "Loads in a host scanner: the module imports nothing but Windows, the VC++ runtime is linked statically and ONNX Runtime is opened from the plugin folder by full path instead of being imported. Plain VST3 effect, one main bus of the same width in and out, mono through 7.1, fixed window that follows the host scale. Stems land in the right rows (the model emits drums, bass, other, vocals), files longer than a minute load in full, mono/stereo per stem is real, recording from the host works, the tabs change what is on screen, and updates install through the setup program instead of writing into Program Files."
           }
           Copy-Item "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3" "installer\Output\FRTSStem-$env:VERSION.vst3"
           gh release upload $tag "installer\Output\FRTS-Stem-Setup-$env:VERSION.exe" "installer\Output\FRTSStem-$env:VERSION.vst3" --clobber

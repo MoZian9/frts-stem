@@ -1,36 +1,17 @@
 #include "Separator.h"
+#include "OrtRuntime.h"
 #include "demucs/separator.hpp"
 #include <vector>
 #include <string>
 #include <cstring>
 #include <mutex>
 
-#if JUCE_WINDOWS
- #include <windows.h>
-#endif
 
 namespace frts
 {
 namespace
 {
     constexpr int modelRate = 44100;
-
-    // the folder the plugin module itself lives in: that is where the runtime DLL sits
-    juce::File moduleDir()
-    {
-       #if JUCE_WINDOWS
-        HMODULE h = nullptr;
-        if (GetModuleHandleExW (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
-                                    | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                (LPCWSTR) &moduleDir, &h) != 0)
-        {
-            wchar_t buf[MAX_PATH] = {};
-            if (GetModuleFileNameW (h, buf, MAX_PATH) > 0)
-                return juce::File (juce::String (buf)).getParentDirectory();
-        }
-       #endif
-        return {};
-    }
 
     // Which of the model's output planes belongs in which row of the plugin.
     // Filled from the sidecar's source names; anything unrecognised keeps its
@@ -82,27 +63,12 @@ juce::String StemSeparator::run (const juce::AudioBuffer<float>& mix,
     if (! modelPath.existsAsFile())
         return "model missing";
 
-   #if JUCE_WINDOWS
-    // checked before anything touches the ONNX API, so the failure is a message
-    // in the window, not a module that cannot load
-    const auto dir = moduleDir();
-    if (dir != juce::File() && ! dir.getChildFile ("onnxruntime.dll").existsAsFile())
-        return "runtime missing";
-
-    // Load the runtime that sits beside the plugin, by full path, once. The module
-    // is delay-linked against onnxruntime.dll, and a host that resolves that name
-    // through PATH can otherwise pick up a different build of it: the runner's own
-    // helper did exactly that and got 1.17.1 instead of the 1.20.1 in the bundle.
-    if (dir != juce::File())
-    {
-        static std::once_flag once;
-        std::call_once (once, [dir]
-        {
-            LoadLibraryExW (dir.getChildFile ("onnxruntime.dll").getFullPathName().toWideCharPointer(),
-                            nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-        });
-    }
-   #endif
+    // The runtime is opened by full path from the module's own folder, and the
+    // module imports nothing from it: that is what lets the host load the plugin
+    // at all. A missing or too-old runtime becomes a message here instead.
+    const auto runtime = ort::ensureLoaded();
+    if (runtime.isNotEmpty())
+        return runtime;
 
     if (sampleRate <= 0.0)
         return "bad sample rate";

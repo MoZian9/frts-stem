@@ -117,7 +117,7 @@ public:
     void checkForUpdate();
     void dismissUpdate() { upState = updateIdle; }
 
-    static constexpr const char* version = "1.2.1";
+    static constexpr const char* version = "1.3.0";
 
 private:
     void analyseAsync();

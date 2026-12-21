@@ -1,9 +1,14 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.2.1 LANGUAGES C CXX)
+project(FRTSStem VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
+
+# The module must load on a machine with no VC++ redistributable installed: a
+# host's scanner runs in its own environment, and a missing msvcp140.dll is a
+# module that cannot load. The static runtime removes that dependency entirely.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "" FORCE)
 
 include(FetchContent)
 FetchContent_Declare(JUCE
@@ -22,7 +27,7 @@ juce_add_plugin(FRTSStem
     PLUGIN_CODE Fstm
     FORMATS VST3
     PRODUCT_NAME "FRTS Stem"
-    VERSION 1.2.1
+    VERSION 1.3.0
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -51,6 +56,7 @@ target_sources(FRTSStem PRIVATE
     src/PluginEditor.cpp
     src/dsp/TempoKey.cpp
     src/dsp/Separator.cpp
+    src/dsp/OrtRuntime.cpp
     src/update/Updater.cpp
     ${FRTS_ED25519})
 
@@ -58,7 +64,6 @@ target_include_directories(FRTSStem PRIVATE src third_party/demucs/include third
 
 if (WIN32)
     target_include_directories(FRTSStem PRIVATE "${FRTS_ORT_DIR}/include")
-    target_link_libraries(FRTSStem PRIVATE "${FRTS_ORT_DIR}/lib/onnxruntime.lib")
 
     # The runtime DLL must sit beside the plugin module inside the bundle.
     # The path is spelled out: $<TARGET_FILE_DIR:FRTSStem> for a JUCE VST3 target
@@ -66,11 +71,6 @@ if (WIN32)
     # the installer could see, which made every shipped plugin fail to load.
     set(FRTS_VST3_INNER
         "${CMAKE_BINARY_DIR}/FRTSStem_artefacts/$<CONFIG>/VST3/FRTS Stem.vst3/Contents/x86_64-win")
-
-    # If onnxruntime.dll is ever missing, the plugin must still load and say so,
-    # instead of dying in the loader and being blocked by the host.
-    target_link_options(FRTSStem PRIVATE "/DELAYLOAD:onnxruntime.dll")
-    target_link_libraries(FRTSStem PRIVATE delayimp)
 
     add_custom_command(TARGET FRTSStem POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${FRTS_VST3_INNER}"
@@ -96,12 +96,15 @@ if (MSVC)
 endif()
 
 target_compile_definitions(FRTSStem PRIVATE
+    # no link-time reference to onnxruntime.dll: the API table is handed over at
+    # run time, by src/dsp/OrtRuntime.cpp
+    ORT_API_MANUAL_INIT=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.2.1")
+    FRTS_VERSION="1.3.0")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets
