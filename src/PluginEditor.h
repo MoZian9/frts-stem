@@ -38,6 +38,7 @@ private:
     void paintEmptyStems (juce::Graphics&, juce::Rectangle<int>);
     void paintFooter (juce::Graphics&, juce::Rectangle<int>);
     void paintUpdate (juce::Graphics&, juce::Rectangle<int>);
+    void paintInfoCard (juce::Graphics&);
 
     static void text (juce::Graphics&, const juce::String&, juce::Rectangle<int>,
                       float height, juce::Colour, juce::Justification = juce::Justification::centredRight,
