@@ -68,25 +68,39 @@ try {
   if (-not $cidText) { throw "moduleinfo.json carries no class id" }
   Write-Host "class: $($info.classes[0].name) $cidText"
 
-  # createInstance takes both ids as NUL-terminated ASCII strings, not as raw
-  # bytes: JUCE compares the class id string, and the plugin reads the interface
-  # id as the first 16 bytes of that string. Passing raw bytes asks for a class
-  # and an interface that do not exist, which comes back as E_NOINTERFACE and
-  # looks like a broken plugin.
-  function New-CString([string]$text) {
-    $bytes = [System.Text.Encoding]::ASCII.GetBytes($text)
+  # createInstance takes the class id and the interface id the way a host passes
+  # them, and there is more than one plausible byte order for a VST3 class id.
+  # Each variant is tried and reported, so a mismatch shows up as data instead of
+  # as "the plugin cannot be instantiated".
+  function New-Bytes([byte[]]$bytes) {
     $mem = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length + 1)
     [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $mem, $bytes.Length)
     [System.Runtime.InteropServices.Marshal]::WriteByte($mem, $bytes.Length, 0)
     return $mem
   }
+  function New-Ascii([string]$text) { return New-Bytes ([System.Text.Encoding]::ASCII.GetBytes($text)) }
 
-  $cidPtr = New-CString $cidText
-  $iidPtr = New-CString "E831FF31F43511D2B11B00C04F8EBA04"   # IComponent
+  $rawIid = [byte[]](0x31,0xFF,0x31,0xE8,0x35,0xF4,0xD2,0x11,0xB1,0x1B,0x00,0xC0,0x4F,0x8E,0xBA,0x04)  # IComponent
+
+  $variants = @(
+    @{ name = "cid ascii, iid raw";       cid = (New-Ascii $cidText);                                        iid = (New-Bytes $rawIid) },
+    @{ name = "cid hex bytes, iid raw";   cid = (New-Bytes ([Convert]::FromHexString($cidText)));            iid = (New-Bytes $rawIid) },
+    @{ name = "cid guid bytes, iid raw";  cid = (New-Bytes (([Guid]::Parse($cidText)).ToByteArray()));       iid = (New-Bytes $rawIid) },
+    @{ name = "cid ascii, iid ascii";     cid = (New-Ascii $cidText);                                        iid = (New-Ascii "E831FF31F43511D2B11B00C04F8EBA04") }
+  )
 
   $obj = [IntPtr]::Zero
-  $result = $createInstance.Invoke($factory, $cidPtr, $iidPtr, [ref]$obj)
-  Write-Host "createInstance result: $result, object at $obj"
+  $result = -1
+  $chosen = $null
+  foreach ($v in $variants) {
+    $o = [IntPtr]::Zero
+    $r = $createInstance.Invoke($factory, $v.cid, $v.iid, [ref]$o)
+    Write-Host ("createInstance [{0}] -> {1}, object {2}" -f $v.name, $r, $o)
+    if ($r -eq 0 -and $o -ne [IntPtr]::Zero -and $null -eq $chosen) {
+      $result = $r; $obj = $o; $chosen = $v
+    }
+  }
+  foreach ($v in $variants) { [System.Runtime.InteropServices.Marshal]::FreeHGlobal($v.cid); [System.Runtime.InteropServices.Marshal]::FreeHGlobal($v.iid) }
 
   if ($result -ne 0) { throw "createInstance returned $result (0 is kResultOk)" }
   if ($obj -eq [IntPtr]::Zero) { throw "createInstance reported success but returned no object" }
@@ -104,8 +118,6 @@ try {
   $left = $release.Invoke($obj)
   Write-Host "released, refcount left: $left"
 
-  [System.Runtime.InteropServices.Marshal]::FreeHGlobal($cidPtr)
-  [System.Runtime.InteropServices.Marshal]::FreeHGlobal($iidPtr)
 
   $exitFn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($exit, [ExitDllFn])
   $exitFn.Invoke() | Out-Null
