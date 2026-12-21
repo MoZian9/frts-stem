@@ -68,23 +68,21 @@ try {
   if (-not $cidText) { throw "moduleinfo.json carries no class id" }
   Write-Host "class: $($info.classes[0].name) $cidText"
 
-  # The class id in moduleinfo.json is the TUID written as hex, in memory order.
-  # Parsing it as a Guid would byte-swap the first three fields and ask the factory
-  # for a class that does not exist, which comes back as E_NOINTERFACE and looks
-  # like a broken plugin. The IComponent iid is a COM GUID, so that one goes
-  # through Guid.ToByteArray(), which is the same memory order.
-  if ($cidText -match '^[0-9a-fA-F]{32}$') {
-    $cid = [Convert]::FromHexString($cidText)
-  } else {
-    $cid = ([Guid]::Parse($cidText)).ToByteArray()
+  # createInstance takes both ids as NUL-terminated ASCII strings, not as raw
+  # bytes: JUCE compares the class id string, and the plugin reads the interface
+  # id as the first 16 bytes of that string. Passing raw bytes asks for a class
+  # and an interface that do not exist, which comes back as E_NOINTERFACE and
+  # looks like a broken plugin.
+  function New-CString([string]$text) {
+    $bytes = [System.Text.Encoding]::ASCII.GetBytes($text)
+    $mem = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length + 1)
+    [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $mem, $bytes.Length)
+    [System.Runtime.InteropServices.Marshal]::WriteByte($mem, $bytes.Length, 0)
+    return $mem
   }
 
-  $iid = ([Guid]::Parse("E831FF31-F435-11D2-B11B-00C04F8EBA04")).ToByteArray()
-
-  $cidPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($cid.Length)
-  $iidPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($iid.Length)
-  [System.Runtime.InteropServices.Marshal]::Copy($cid, 0, $cidPtr, $cid.Length)
-  [System.Runtime.InteropServices.Marshal]::Copy($iid, 0, $iidPtr, $iid.Length)
+  $cidPtr = New-CString $cidText
+  $iidPtr = New-CString "E831FF31F43511D2B11B00C04F8EBA04"   # IComponent
 
   $obj = [IntPtr]::Zero
   $result = $createInstance.Invoke($factory, $cidPtr, $iidPtr, [ref]$obj)
