@@ -11,5 +11,11 @@ FRTS Stem - VST3 plugin. Windows x64.
   (`FRTSStemUpdater.exe`) waits for the host to close, keeps the build it
   replaces, and runs the setup silently. Activation is the next host start.
 
+Host contract: a plain VST3 effect (category Fx), 64-bit, one main input and one
+main output of the same width, mono through 7.1. It is not tuned to any host and
+carries no host-specific code: the audio input is what the track feeds the insert,
+and the drag-out is an ordinary Windows file drop of a written WAV. Cubase 16 is
+the host it is tested against.
+
 Build: `.github/workflows/windows.yml`. The manifest is signed by
 `tools/sign_manifest.py` from the repository's `FRTS_SIGNING_KEY` secret.

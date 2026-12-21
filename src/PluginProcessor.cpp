@@ -580,9 +580,19 @@ void Processor::releaseResources() {}
 
 bool Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
+    // An insert effect: the same channel count in and out, mono through 7.1.
+    // Cubase offers a plugin whatever the track carries and refuses one that
+    // cannot take it, so the answer is yes for every common track format rather
+    // than only for stereo. Capture takes the first two channels; preview fills
+    // every output channel.
     const auto in  = layouts.getMainInputChannelSet();
     const auto out = layouts.getMainOutputChannelSet();
-    return in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+
+    if (in != out)
+        return false;
+
+    const int n = in.size();
+    return n >= 1 && n <= 8;
 }
 
 void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)

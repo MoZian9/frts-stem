@@ -27,8 +27,10 @@ Editor::Editor (Processor& p)
 {
     mark = juce::ImageFileFormat::loadFrom (BinaryData::mark_png, BinaryData::mark_pngSize);
     setSize (900, 560);
-    setResizable (true, false);
-    setResizeLimits (900, 560, 900, 560);
+    // One fixed design, in logical pixels. A host that scales plugin windows
+    // (Cubase does) scales the whole editor; a host that offers a resize grip
+    // must not be given one that does nothing.
+    setResizable (false, false);
     startTimerHz (12);
 }
 

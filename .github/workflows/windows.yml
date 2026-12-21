@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.2.0"
+  VERSION: "1.2.1"
 
 jobs:
   build:
@@ -134,7 +134,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "FRTS Stem $env:VERSION" --notes "Stems land in the right rows (the model's own order is drums, bass, other, vocals), files longer than a minute load in full, mono/stereo per stem is real, recording from the host works, the tabs change what is on screen, and updates install through the setup program instead of writing into Program Files."
+            gh release create $tag --title "FRTS Stem $env:VERSION" --notes "Plain VST3 effect, one main bus of the same width in and out, mono through 7.1, fixed window that follows the host scale. Stems land in the right rows (the model emits drums, bass, other, vocals), files longer than a minute load in full, mono/stereo per stem is real, recording from the host works, the tabs change what is on screen, and updates install through the setup program instead of writing into Program Files."
           }
           Copy-Item "build\FRTSStem_artefacts\Release\VST3\FRTS Stem.vst3\Contents\x86_64-win\FRTS Stem.vst3" "installer\Output\FRTSStem-$env:VERSION.vst3"
           gh release upload $tag "installer\Output\FRTS-Stem-Setup-$env:VERSION.exe" "installer\Output\FRTSStem-$env:VERSION.vst3" --clobber
