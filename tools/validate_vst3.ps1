@@ -27,6 +27,7 @@ public delegate bool ExitDllFn();
 public delegate IntPtr GetFactoryFn();
 public delegate int CountClassesFn(IntPtr self);
 public delegate int CreateInstanceFn(IntPtr self, IntPtr cid, IntPtr iid, out IntPtr obj);
+public delegate int GetClassInfoFn(IntPtr self, int index, IntPtr info);
 public delegate uint ReleaseFn(IntPtr self);
 "@
 
@@ -68,39 +69,52 @@ try {
   if (-not $cidText) { throw "moduleinfo.json carries no class id" }
   Write-Host "class: $($info.classes[0].name) $cidText"
 
-  # createInstance takes the class id and the interface id the way a host passes
-  # them, and there is more than one plausible byte order for a VST3 class id.
-  # Each variant is tried and reported, so a mismatch shows up as data instead of
-  # as "the plugin cannot be instantiated".
+  # Ask the factory for its own class list and use the class id it reports, then
+  # create an instance through the raw vtable. Going by moduleinfo.json alone
+  # means guessing a byte order; this reads the id the module itself registers.
   function New-Bytes([byte[]]$bytes) {
     $mem = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length + 1)
     [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $mem, $bytes.Length)
     [System.Runtime.InteropServices.Marshal]::WriteByte($mem, $bytes.Length, 0)
     return $mem
   }
-  function New-Ascii([string]$text) { return New-Bytes ([System.Text.Encoding]::ASCII.GetBytes($text)) }
+
+  $getClassInfo = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer(
+      [System.Runtime.InteropServices.Marshal]::ReadIntPtr($vtbl, 5 * [IntPtr]::Size), [GetClassInfoFn])
 
   $rawIid = [byte[]](0x31,0xFF,0x31,0xE8,0x35,0xF4,0xD2,0x11,0xB1,0x1B,0x00,0xC0,0x4F,0x8E,0xBA,0x04)  # IComponent
+  $iidPtr = New-Bytes $rawIid
 
-  $variants = @(
-    @{ name = "cid ascii, iid raw";       cid = (New-Ascii $cidText);                                        iid = (New-Bytes $rawIid) },
-    @{ name = "cid hex bytes, iid raw";   cid = (New-Bytes ([Convert]::FromHexString($cidText)));            iid = (New-Bytes $rawIid) },
-    @{ name = "cid guid bytes, iid raw";  cid = (New-Bytes (([Guid]::Parse($cidText)).ToByteArray()));       iid = (New-Bytes $rawIid) },
-    @{ name = "cid ascii, iid ascii";     cid = (New-Ascii $cidText);                                        iid = (New-Ascii "E831FF31F43511D2B11B00C04F8EBA04") }
-  )
-
+  $buf = [System.Runtime.InteropServices.Marshal]::AllocHGlobal(1024)
   $obj = [IntPtr]::Zero
   $result = -1
-  $chosen = $null
-  foreach ($v in $variants) {
-    $o = [IntPtr]::Zero
-    $r = $createInstance.Invoke($factory, $v.cid, $v.iid, [ref]$o)
-    Write-Host ("createInstance [{0}] -> {1}, object {2}" -f $v.name, $r, $o)
-    if ($r -eq 0 -and $o -ne [IntPtr]::Zero -and $null -eq $chosen) {
-      $result = $r; $obj = $o; $chosen = $v
+
+  try {
+    for ($i = 0; $i -lt $classes; $i++) {
+      $gr = $getClassInfo.Invoke($factory, $i, $buf)
+      if ($gr -ne 0) { Write-Host "getClassInfo($i) -> $gr"; continue }
+
+      $cidBytes = New-Object byte[] 16
+      [System.Runtime.InteropServices.Marshal]::Copy($buf, $cidBytes, 0, 16)
+      $hex = ($cidBytes | ForEach-Object { $_.ToString('x2') }) -join ''
+      $category = [System.Runtime.InteropServices.Marshal]::PtrToStringAnsi([IntPtr]::Add($buf, 20), 32)
+      $name = [System.Runtime.InteropServices.Marshal]::PtrToStringAnsi([IntPtr]::Add($buf, 52), 64)
+      Write-Host ("class {0}: cid {1} category '{2}' name '{3}'" -f $i, $hex, $category, $name)
+
+      if ($result -eq 0) { continue }
+
+      $cidPtr = New-Bytes $cidBytes
+      $o = [IntPtr]::Zero
+      $r = $createInstance.Invoke($factory, $cidPtr, $iidPtr, [ref]$o)
+      Write-Host ("  createInstance -> {0}, object {1}" -f $r, $o)
+      if ($r -eq 0 -and $o -ne [IntPtr]::Zero) { $result = $r; $obj = $o; $className = $name }
+      [System.Runtime.InteropServices.Marshal]::FreeHGlobal($cidPtr)
     }
   }
-  foreach ($v in $variants) { [System.Runtime.InteropServices.Marshal]::FreeHGlobal($v.cid); [System.Runtime.InteropServices.Marshal]::FreeHGlobal($v.iid) }
+  finally {
+    [System.Runtime.InteropServices.Marshal]::FreeHGlobal($iidPtr)
+    [System.Runtime.InteropServices.Marshal]::FreeHGlobal($buf)
+  }
 
   if ($result -ne 0) { throw "createInstance returned $result (0 is kResultOk)" }
   if ($obj -eq [IntPtr]::Zero) { throw "createInstance reported success but returned no object" }
