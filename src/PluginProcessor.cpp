@@ -72,13 +72,15 @@ Processor::Processor()
 
     upWorker = std::make_unique<std::thread> ([this]
     {
-        // one check now, then one every ten minutes for as long as the plugin is loaded
+        // one check now, then one every five minutes for as long as the plugin is
+        // loaded. The manifest is a few hundred bytes; the release itself is only
+        // fetched when the version there is newer than this build.
         for (;;)
         {
             if (upStop.load()) break;
             checkForUpdate();
 
-            for (int s = 0; s < 600 && ! upStop.load(); ++s)
+            for (int s = 0; s < 300 && ! upStop.load(); ++s)
                 std::this_thread::sleep_for (std::chrono::seconds (1));
         }
     });
