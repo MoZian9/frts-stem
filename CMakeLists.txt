@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 project(FRTSStem VERSION 1.5.4 LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+# The version the module reports. A test build can override it so the update
+# round trip can be proven with a genuinely newer module instead of the same one.
+set(FRTS_BUILD_VERSION "${PROJECT_VERSION}" CACHE STRING "version this build reports")
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
 
@@ -28,7 +30,7 @@ juce_add_plugin(FRTSStem
     PLUGIN_CODE Fstm
     FORMATS VST3
     PRODUCT_NAME "Bimbo Stem"
-    VERSION 1.5.4
+    VERSION ${FRTS_BUILD_VERSION}
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -105,7 +107,7 @@ target_compile_definitions(FRTSStem PRIVATE
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    FRTS_VERSION="1.5.4")
+    FRTS_VERSION="${FRTS_BUILD_VERSION}")
 
 target_link_libraries(FRTSStem PRIVATE
     FRTSAssets

@@ -301,6 +301,37 @@ void Processor::clearAll()
         ed->repaint();
 }
 
+void Processor::resetAll()
+{
+    // the track first, then the settings, so it ends up exactly as a fresh insert
+    clearAll();
+
+    {
+        const juce::ScopedLock sl (stemLock);
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+        {
+            monoStem[(size_t) i] = false;      // a fresh insert is stereo
+            stemWavMono[(size_t) i] = false;
+            stemWav[(size_t) i] = {};
+        }
+    }
+
+    themeChoice = 0;
+    activeTab = 0;
+    {
+        const juce::ScopedLock sl (upLock);
+        upManifest = Updater::Manifest();
+        upSetup = {};
+        upNote = {};
+    }
+
+    upState = updateIdle;
+    upProgress = 0.0f;
+
+    if (auto* ed = getActiveEditor())
+        ed->repaint();
+}
+
 void Processor::ensureWorkForTab (int tab)
 {
     if (! hasAudio())

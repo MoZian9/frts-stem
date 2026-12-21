@@ -48,6 +48,7 @@ public:
     // ---- the loaded beat -------------------------------------------------
     void loadFile (const juce::File& file);
     void clearAll();     // forget the loaded track and everything made from it
+    void resetAll();     // everything back to a fresh insert, settings included
     juce::String loadedName() const { return fileName; }
     juce::String loadedMeta() const;
     double rate() const { return audioRate; }

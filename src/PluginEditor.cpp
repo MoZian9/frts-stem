@@ -60,7 +60,7 @@ void Editor::paint (juce::Graphics& g)
 
     // every hit area is rebuilt each frame, so a control that is not on screen
     // cannot be clicked where it used to be
-    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; clearButton = {}; pickButton = {}; checkButton = {}; infoButton = {};
+    dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; clearButton = {}; pickButton = {}; checkButton = {}; infoButton = {}; resetButton = {};
     for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; stemPlayArea[i] = {}; }
 
     const int tab = proc.activeTab.load();
@@ -803,7 +803,20 @@ void Editor::paintInfoCard (juce::Graphics& g)
         text (g, status, inner.removeFromTop (22), 12.0f,
               state == Processor::updateFailed ? juce::Colours::orange : t.text, juce::Justification::centredRight, true);
 
-    checkButton = juce::Rectangle<int> (inner.getX(), inner.getBottom() - 38, inner.getWidth(), 38);
+    // the full reset is deliberate, so it lives here and asks once
+    resetButton = juce::Rectangle<int> (inner.getX(), inner.getBottom() - 40, inner.getWidth(), 38);
+    {
+        juce::Path bp;
+        bp.addRoundedRectangle (resetButton.toFloat(), 8.0f);
+        g.setColour (t.panel);
+        g.fillPath (bp);
+        g.setColour (resetConfirm ? juce::Colours::orange : t.hair);
+        g.drawRoundedRectangle (resetButton.toFloat().reduced (0.5f), 8.0f, 1.0f);
+        text (g, resetConfirm ? ar (u8"متأكد؟ دوس تاني") : ar (u8"رجّع البلاجن لأوله"),
+             resetButton, 12.5f, resetConfirm ? juce::Colours::orange : t.text, juce::Justification::centred, true);
+    }
+
+    checkButton = resetButton.withY (resetButton.getY() - 50);
     {
         juce::Path bp;
         bp.addRoundedRectangle (checkButton.toFloat(), 8.0f);
