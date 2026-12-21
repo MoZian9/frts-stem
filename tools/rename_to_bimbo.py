@@ -29,6 +29,7 @@ edit('CMakeLists.txt', [
     ('    VERSION 1.3.0\n', f'    VERSION {ver}\n'),
     ('FRTS_VERSION="1.3.0"', f'FRTS_VERSION="{ver}"'),
     ('project(FRTSStem VERSION 1.3.0', f'project(FRTSStem VERSION {ver}'),
+    ('VST3/FRTS Stem.vst3', 'VST3/Bimbo Stem.vst3'),
     ('set_target_properties(FRTSStemUpdater PROPERTIES WIN32_EXECUTABLE TRUE)',
      'set_target_properties(FRTSStemUpdater PROPERTIES WIN32_EXECUTABLE TRUE OUTPUT_NAME "BimboStemUpdater")'),
 ])

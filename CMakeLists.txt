@@ -70,7 +70,7 @@ if (WIN32)
     # is not the inner Contents/x86_64-win folder, and the DLL ended up nowhere
     # the installer could see, which made every shipped plugin fail to load.
     set(FRTS_VST3_INNER
-        "${CMAKE_BINARY_DIR}/FRTSStem_artefacts/$<CONFIG>/VST3/FRTS Stem.vst3/Contents/x86_64-win")
+        "${CMAKE_BINARY_DIR}/FRTSStem_artefacts/$<CONFIG>/VST3/Bimbo Stem.vst3/Contents/x86_64-win")
 
     add_custom_command(TARGET FRTSStem POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${FRTS_VST3_INNER}"
