@@ -19,20 +19,14 @@ namespace
     constexpr int chunkFrames = 1500;     // the length the beat model was trained on
     constexpr double fps = 50.0;
 
-    // the key order S-KEY's softmax uses
-    const char* keyOrder[24] = {
-        "A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#",
-        "A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"
-    };
-    // S-KEY's own labels: A Major, Bb Major, B Major, C Major, C# Major, D Major,
-    // D# Major, E Major, F Major, F# Major, G Major, G# Major, then the minors in
-    // the same order starting at B minor.
+    // S-KEY's 24 labels, from the key map published with the model:
+    //   A Major, Bb, B, C, C#, D, D#, E, F, F#, G, G#, then
+    //   B minor, C, C#, D, D#, E, F, F#, G, G#, A, Bb
+    // The result is a pitch class with C at 0, which is what Analysis::keyIndex is.
     int semitoneOf (int index)
     {
-        // 0 -> A, 1 -> Bb (10), 2 -> B, 3 -> C, 4 -> C#, 5 -> D, 6 -> Eb, 7 -> E,
-        // 8 -> F, 9 -> F#, 10 -> G, 11 -> Ab; the minors repeat the same run
-        static const int pc[12] = { 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8 };
-        return pc[index % 12];
+        if (index < 12) return (index + 9) % 12;    // the majors start at A
+        return (index + 11) % 12;                   // the minors start at B
     }
 
     std::once_flag envOnce;
@@ -221,7 +215,6 @@ bool analyseWithModels (const juce::AudioBuffer<float>& mix, double sampleRate,
         out.keyIndex = semitoneOf (best);
         out.minor = (best >= 12);
         out.keyConfidence = juce::jlimit (0.0f, 1.0f, p[best]);
-        (void) keyOrder;
         return true;
     }
     catch (const std::exception&)
