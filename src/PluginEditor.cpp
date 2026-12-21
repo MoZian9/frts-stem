@@ -628,7 +628,6 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
         text (g, ar (u8"اسحب للبرنامج"), handleBox.withTrimmedRight (26), 11.5f, t.text, juce::Justification::centred, true);
     }
-    }
 
     g.restoreState();
 
