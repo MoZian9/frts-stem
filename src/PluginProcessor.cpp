@@ -72,6 +72,18 @@ Processor::Processor()
     Updater::settleOnStart();
     Updater::cleanupStaging();
 
+    {
+        // the update helper cannot show a dialog, so it leaves a note behind and
+        // the window says what happened the next time the plugin loads
+        const auto failed = Updater::stagingDir().getChildFile ("install-failed.txt");
+        if (failed.existsAsFile())
+        {
+            const juce::ScopedLock sl (upLock);
+            upNote = failed.loadFileAsString().trim();
+            failed.deleteFile();
+        }
+    }
+
     upWorker = std::make_unique<std::thread> ([this]
     {
         // one check now, then one every five minutes for as long as the plugin is

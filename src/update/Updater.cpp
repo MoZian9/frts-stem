@@ -157,7 +157,7 @@ juce::File Updater::stagingDir()   { return appDir().getChildFile ("updates"); }
 juce::File Updater::modelsDir()    { return appDir().getChildFile ("models"); }
 juce::File Updater::pendingModel() { return modelsDir().getChildFile ("pending").getChildFile ("htdemucs_int8.onnx"); }
 juce::File Updater::moduleFile()   { return ownModule(); }
-juce::File Updater::updaterExe()   { return appDir().getChildFile ("bin").getChildFile ("FRTSStemUpdater.exe"); }
+juce::File Updater::updaterExe()   { return appDir().getChildFile ("bin").getChildFile ("BimboStemUpdater.exe"); }
 
 juce::String Updater::installedVersion() { return JUCE_STRINGIFY (FRTS_VERSION); }
 

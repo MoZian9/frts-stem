@@ -203,14 +203,26 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR, int)
 
     if (code == 0)
     {
+        DeleteFileW ((dataDir() + L"\\updates\\install-failed.txt").c_str());
         DeleteFileW (setup.c_str());
         logLine (L"update installed");
         return 0;
     }
 
-    std::wstring message = L"The Bimbo Stem update did not install (code " + std::to_wstring (code)
-                           + L"). The plugin you have still works. Run the setup program again from:\n\n"
-                           + setup;
-    MessageBoxW (nullptr, message.c_str(), L"Bimbo Stem", MB_OK | MB_ICONWARNING);
+    // No dialog: nothing waits for a click. The plugin reads this note the next
+    // time it loads and says what happened in its own window.
+    const std::wstring note = dataDir() + L"\\updates\\install-failed.txt";
+    CreateDirectoryW ((dataDir() + L"\\updates").c_str(), nullptr);
+    std::string text = "The update did not install (code " + std::to_string (code) + ").\r\n"
+                       "The build you have still works.\r\n";
+    HANDLE f = CreateFileW (note.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE)
+    {
+        DWORD written = 0;
+        WriteFile (f, text.data(), (DWORD) text.size(), &written, nullptr);
+        CloseHandle (f);
+    }
+    logLine (L"update failed, note written to " + note);
     return 1;
 }

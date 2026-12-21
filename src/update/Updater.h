@@ -35,7 +35,7 @@ public:
     static juce::File modelsDir();     // ...\models
     static juce::File pendingModel();  // ...\models\pending\htdemucs_int8.onnx
     static juce::File moduleFile();    // the .vst3 this code is running from
-    static juce::File updaterExe();    // ...\bin\FRTSStemUpdater.exe
+    static juce::File updaterExe();    // ...\bin\BimboStemUpdater.exe
 
     // Empty on success, otherwise the reason.
     static juce::String fetch (Manifest& out);
