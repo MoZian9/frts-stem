@@ -3,6 +3,7 @@
 #include <vector>
 #include <string>
 #include <cstring>
+#include <mutex>
 
 #if JUCE_WINDOWS
  #include <windows.h>
@@ -87,6 +88,20 @@ juce::String StemSeparator::run (const juce::AudioBuffer<float>& mix,
     const auto dir = moduleDir();
     if (dir != juce::File() && ! dir.getChildFile ("onnxruntime.dll").existsAsFile())
         return "runtime missing";
+
+    // Load the runtime that sits beside the plugin, by full path, once. The module
+    // is delay-linked against onnxruntime.dll, and a host that resolves that name
+    // through PATH can otherwise pick up a different build of it: the runner's own
+    // helper did exactly that and got 1.17.1 instead of the 1.20.1 in the bundle.
+    if (dir != juce::File())
+    {
+        static std::once_flag once;
+        std::call_once (once, [dir]
+        {
+            LoadLibraryExW (dir.getChildFile ("onnxruntime.dll").getFullPathName().toWideCharPointer(),
+                            nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        });
+    }
    #endif
 
     if (sampleRate <= 0.0)
