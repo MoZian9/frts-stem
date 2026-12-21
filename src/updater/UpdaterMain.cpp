@@ -1,10 +1,13 @@
 // FRTS Stem update helper.
 //
-// The plugin cannot replace itself: it lives under Program Files, and a DAW runs
-// as the user. So the plugin downloads the setup program, checks it against the
-// signed manifest, and starts this helper elevated. The helper waits for the host
-// process to exit, keeps the build that is being replaced, and runs the setup
-// silently. Nothing is touched while the host is still running.
+// The plugin cannot replace itself: the host keeps the module open. So the plugin
+// downloads the setup program, checks it against the signed manifest, and starts
+// this helper. The helper waits for the host process to exit, keeps the build it
+// is about to replace, and runs the setup silently.
+//
+// The plugin is installed per user (%LOCALAPPDATA%\Programs\Common\VST3), which
+// is a location the user owns, so none of this asks for elevation and the update
+// really is silent. Nothing is touched while the host is still running.
 
 #ifndef UNICODE
  #define UNICODE
@@ -27,7 +30,7 @@ namespace
         wchar_t buf[MAX_PATH] = {};
         const DWORD n = GetEnvironmentVariableW (L"ProgramData", buf, MAX_PATH);
         std::wstring root = (n > 0 && n < MAX_PATH) ? std::wstring (buf) : std::wstring (L"C:\\ProgramData");
-        return root + L"\\FRTS Stem";
+        return root + L"\\Bimbo Stem";
     }
 
     void logLine (const std::wstring& line)
@@ -64,16 +67,15 @@ namespace
 
     // Keeps the module that is about to be replaced, so there is something to go
     // back to by hand if the new build misbehaves.
+    // the bundle this helper was started for, passed by the plugin itself
+    std::wstring bundlePath;
+
     void keepPreviousBuild()
     {
-        wchar_t pf[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableW (L"ProgramFiles", pf, MAX_PATH);
-        if (n == 0 || n >= MAX_PATH)
+        if (bundlePath.empty())
             return;
 
-        const std::wstring live = std::wstring (pf)
-            + L"\\Common Files\\VST3\\FRTS\\FRTS Stem.vst3\\Contents\\x86_64-win\\FRTS Stem.vst3";
-
+        const std::wstring live = bundlePath + L"\\Contents\\x86_64-win\\Bimbo Stem.vst3";
         if (GetFileAttributesW (live.c_str()) == INVALID_FILE_ATTRIBUTES)
             return;
 
@@ -81,7 +83,7 @@ namespace
         CreateDirectoryW ((dataDir() + L"\\updates").c_str(), nullptr);
         CreateDirectoryW (dir.c_str(), nullptr);
 
-        const std::wstring copy = dir + L"\\FRTS Stem.vst3";
+        const std::wstring copy = dir + L"\\Bimbo Stem.vst3";
         if (CopyFileW (live.c_str(), copy.c_str(), FALSE))
             logLine (L"kept the previous build at " + copy);
         else
@@ -134,6 +136,8 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR, int)
                 pid = (DWORD) wcstoul (argv[++i], nullptr, 10);
             else if (arg == L"--setup" && i + 1 < argc)
                 setup = argv[++i];
+            else if (arg == L"--bundle" && i + 1 < argc)
+                bundlePath = argv[++i];
         }
         LocalFree (argv);
     }
@@ -170,9 +174,9 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR, int)
         return 0;
     }
 
-    std::wstring message = L"The FRTS Stem update did not install (code " + std::to_wstring (code)
+    std::wstring message = L"The Bimbo Stem update did not install (code " + std::to_wstring (code)
                            + L"). The plugin you have still works. Run the setup program again from:\n\n"
                            + setup;
-    MessageBoxW (nullptr, message.c_str(), L"FRTS Stem", MB_OK | MB_ICONWARNING);
+    MessageBoxW (nullptr, message.c_str(), L"Bimbo Stem", MB_OK | MB_ICONWARNING);
     return 1;
 }

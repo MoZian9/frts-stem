@@ -245,8 +245,16 @@ juce::String Updater::launchInstaller (const juce::File& setup)
     if (! exe.existsAsFile())
         return "updater";
 
+    juce::String bundle;
+    {
+        auto m = ownModule();                       // .../Bimbo Stem.vst3/Contents/x86_64-win/Bimbo Stem.vst3
+        if (m.existsAsFile())
+            bundle = m.getParentDirectory().getParentDirectory().getParentDirectory().getFullPathName();
+    }
+
     const juce::String params = "--pid " + juce::String ((int) GetCurrentProcessId())
-                                + " --setup \"" + setup.getFullPathName() + "\"";
+                                + " --setup \"" + setup.getFullPathName() + "\""
+                                + (bundle.isNotEmpty() ? " --bundle \"" + bundle + "\"" : juce::String());
 
     // the strings have to outlive the call, so they are kept in locals
     const auto exePath = exe.getFullPathName();
@@ -255,13 +263,13 @@ juce::String Updater::launchInstaller (const juce::File& setup)
     SHELLEXECUTEINFOW sei {};
     sei.cbSize       = sizeof (sei);
     sei.fMask        = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-    sei.lpVerb       = L"runas";
+    sei.lpVerb       = L"open";   // the plugin lives in the user profile now: no elevation
     sei.lpFile       = exePath.toWideCharPointer();
     sei.lpParameters = paramz.toWideCharPointer();
     sei.nShow        = SW_SHOWNORMAL;
 
     if (! ShellExecuteExW (&sei))
-        return "elevation";    // includes the user pressing No on the UAC prompt
+        return "launch";       // the helper could not be started
 
     if (sei.hProcess != nullptr)
         CloseHandle (sei.hProcess);
