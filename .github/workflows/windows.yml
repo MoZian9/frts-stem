@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.5.2"
+  VERSION: "1.5.3"
 
 jobs:
   build:
@@ -89,10 +89,10 @@ jobs:
             if (!(Test-Path $p)) { throw "the installer did not put $f at $p" }
             Write-Host "installed: $p ($((Get-Item $p).Length) bytes)"
           }
-          $model = "C:\ProgramData\Bimbo Stem\models\htdemucs_int8.onnx"
+          $model = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\models\htdemucs_int8.onnx"
           if (!(Test-Path $model)) { throw "the model was not installed to $model" }
           Write-Host "installed: $model ($((Get-Item $model).Length) bytes)"
-          $updater = "C:\ProgramData\Bimbo Stem\bin\BimboStemUpdater.exe"
+          $updater = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\bin\BimboStemUpdater.exe"
           if (!(Test-Path $updater)) { throw "the update helper was not installed to $updater" }
           Write-Host "installed: $updater ($((Get-Item $updater).Length) bytes)"
 
@@ -161,7 +161,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if (-not $?) {
-            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Installs into the user profile (%LOCALAPPDATA%\Programs\Common\VST3\FRTS Audio Labs) instead of Program Files, so the in-plugin update replaces itself with no elevation and no dialog: the helper waits for the host to close, keeps the build it replaces, and runs the setup silently. The first 1.5.0 install is still yours to run once by hand, and it removes the old Program Files copy. Stem rows play: each row has its own play control and its own play position, and the same row drags out the file it plays. Stem width follows the source: stereo source gives stereo stems, the MONO/STEREO cell writes a genuinely single-channel file, a mono source stays mono and the cell is disabled, and the row reads the width back from the file it wrote. The tabs select the work, not the layout. The window is at the approved scale, with the company block (cherries plus FRTS Audio Labs) and a check-for-update control in the footer. Tempo is rebuilt on spectral-flux onsets with every autocorrelation peak scored by how well its beat grid explains the onsets; key is rebuilt on a chromagram that keeps only the strong spectral peaks of each frame, measures the recording's tuning from them, and removes the broadband floor drums put under every pitch class, which is why the old one answered a different key on every track."
+            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "1.5.3 installs cleanly over an earlier version: all plugin data (model, update helper, staging) now lives in the user profile under %LOCALAPPDATA%\\FRTS Audio Labs\\Bimbo Stem instead of ProgramData, which earlier versions created admin-only and which made the update helper impossible to replace without elevation (error code 5). The setup ends a leftover BimboStemUpdater.exe before it touches any file, schedules a locked file for replacement at the next start instead of failing, and the helper now runs one instance at a time. Tempo no longer reports 0 BPM on a track whose onsets are soft: it reports its strongest periodicity at low confidence. Everything from 1.5.1 is here: stem rows play with a moving position, stems are stereo by default with mono as a real single-channel file, the tabs select the work, the approved scale, the cherries and FRTS Audio Labs in the footer, the check-for-update control, and a per-user install so updates install silently.""
           }
           gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 

@@ -13,10 +13,35 @@ namespace frts
 {
 namespace
 {
-    juce::File appDir()
+    // Where the model, the update helper and the staging files live. From 1.5.2
+    // this is the user's own folder, so an update never needs rights the user
+    // does not have; the shared folder is only read while it still holds the
+    // model from an earlier version.
+    juce::File localDir()
+    {
+        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                 .getChildFile ("FRTS Audio Labs")
+                 .getChildFile ("Bimbo Stem");
+    }
+
+    juce::File sharedDir()
     {
         return juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
                  .getChildFile ("Bimbo Stem");
+    }
+
+    juce::File appDir()
+    {
+        const auto local = localDir();
+        const auto shared = sharedDir();
+
+        const bool localHasModel = local.getChildFile ("models").getChildFile ("htdemucs_int8.onnx").existsAsFile();
+        const bool sharedHasModel = shared.getChildFile ("models").getChildFile ("htdemucs_int8.onnx").existsAsFile();
+
+        if (! localHasModel && sharedHasModel)
+            return shared;
+
+        return local;
     }
 
     juce::File ownModule()

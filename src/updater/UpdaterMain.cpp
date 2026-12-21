@@ -28,8 +28,34 @@ namespace
     std::wstring dataDir()
     {
         wchar_t buf[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableW (L"ProgramData", buf, MAX_PATH);
-        std::wstring root = (n > 0 && n < MAX_PATH) ? std::wstring (buf) : std::wstring (L"C:\\ProgramData");
+
+        // the user's own folder first: that is where 1.5.2 and later keep
+        // everything, and it is the one an update can always write to
+        const DWORD n = GetEnvironmentVariableW (L"LOCALAPPDATA", buf, MAX_PATH);
+        if (n > 0 && n < MAX_PATH)
+        {
+            std::wstring local = std::wstring (buf) + L"\\FRTS Audio Labs\\Bimbo Stem";
+            const std::wstring model = local + L"\\models\\htdemucs_int8.onnx";
+            if (GetFileAttributesW (model.c_str()) != INVALID_FILE_ATTRIBUTES)
+                return local;
+
+            // no model there yet: keep using the shared folder the old version used
+            wchar_t pd[MAX_PATH] = {};
+            const DWORD m = GetEnvironmentVariableW (L"ProgramData", pd, MAX_PATH);
+            if (m > 0 && m < MAX_PATH)
+            {
+                const std::wstring shared = std::wstring (pd) + L"\\Bimbo Stem";
+                const std::wstring sharedModel = shared + L"\\models\\htdemucs_int8.onnx";
+                if (GetFileAttributesW (sharedModel.c_str()) != INVALID_FILE_ATTRIBUTES)
+                    return shared;
+            }
+
+            return local;
+        }
+
+        wchar_t pd[MAX_PATH] = {};
+        const DWORD m = GetEnvironmentVariableW (L"ProgramData", pd, MAX_PATH);
+        std::wstring root = (m > 0 && m < MAX_PATH) ? std::wstring (pd) : std::wstring (L"C:\\ProgramData");
         return root + L"\\Bimbo Stem";
     }
 
@@ -121,6 +147,14 @@ namespace
 
 int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR, int)
 {
+    // one helper at a time: a second one would fight the first over the same files
+    HANDLE once = CreateMutexW (nullptr, TRUE, L"Global\\BimboStemUpdater");
+    if (once == nullptr || GetLastError() == ERROR_ALREADY_EXISTS)
+    {
+        logLine (L"another update helper is already running, leaving it to finish");
+        return 0;
+    }
+
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW (GetCommandLineW(), &argc);
 

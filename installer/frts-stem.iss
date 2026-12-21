@@ -1,6 +1,6 @@
 ; FRTS Stem - Windows installer (Inno Setup 6)
 #define AppName "Bimbo Stem"
-#define AppVersion "1.5.2"
+#define AppVersion "1.5.3"
 #define AppPublisher "FRTS Audio Labs"
 
 [Setup]
@@ -20,15 +20,29 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 UninstallDisplayName={#AppName}
 
 [Files]
 Source: "..\build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\*"; DestDir: "{localappdata}\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "model\htdemucs_int8.onnx"; DestDir: "{commonappdata}\Bimbo Stem\models"; Flags: onlyifdoesntexist
-Source: "model\htdemucs_int8.json"; DestDir: "{commonappdata}\Bimbo Stem\models"; Flags: onlyifdoesntexist
-Source: "bin\BimboStemUpdater.exe"; DestDir: "{commonappdata}\Bimbo Stem\bin"; Flags: ignoreversion
-Source: "..\LICENSES.md"; DestDir: "{commonappdata}\Bimbo Stem\licenses"; Flags: ignoreversion
-Source: "..\LICENSE-GPL-3.0.txt"; DestDir: "{commonappdata}\Bimbo Stem\licenses"; Flags: ignoreversion
+Source: "model\htdemucs_int8.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: onlyifdoesntexist
+Source: "model\htdemucs_int8.json"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: onlyifdoesntexist
+Source: "bin\BimboStemUpdater.exe"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\bin"; Flags: ignoreversion restartreplace
+Source: "..\LICENSES.md"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\licenses"; Flags: ignoreversion
+Source: "..\LICENSE-GPL-3.0.txt"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\licenses"; Flags: ignoreversion
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  { the helper from an earlier version waits for its host to close and keeps
+    its exe open; end it, and give the handle a moment to go }
+  Exec('taskkill.exe', '/F /IM BimboStemUpdater.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(700);
+end;
 
 [InstallDelete]
 ; earlier versions installed under Program Files; that copy would sit next to this
@@ -36,8 +50,8 @@ Source: "..\LICENSE-GPL-3.0.txt"; DestDir: "{commonappdata}\Bimbo Stem\licenses"
 Type: filesandordirs; Name: "{commoncf}\VST3\FRTS Audio Labs"
 
 [Dirs]
-Name: "{commonappdata}\Bimbo Stem\models"; Permissions: users-modify
-Name: "{commonappdata}\Bimbo Stem\updates"; Permissions: users-modify
-Name: "{commonappdata}\Bimbo Stem\updates\previous"; Permissions: users-modify
-Name: "{commonappdata}\Bimbo Stem\models\pending"; Permissions: users-modify
-Name: "{commonappdata}\Bimbo Stem\bin"; Permissions: users-readexec
+Name: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"
+Name: "{localappdata}\FRTS Audio Labs\Bimbo Stem\updates"
+Name: "{localappdata}\FRTS Audio Labs\Bimbo Stem\updates\previous"
+Name: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models\pending"
+Name: "{localappdata}\FRTS Audio Labs\Bimbo Stem\bin"
