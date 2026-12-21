@@ -2,6 +2,10 @@
 #include "ed25519.h"
 #include <memory>
 
+#if JUCE_WINDOWS
+ #include <windows.h>
+#endif
+
 namespace frts
 {
 namespace
