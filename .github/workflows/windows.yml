@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.5.0"
+  VERSION: "1.5.1"
 
 jobs:
   build:
@@ -161,7 +161,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if (-not $?) {
-            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Installs into the user profile (%LOCALAPPDATA%\Programs\Common\VST3\FRTS Audio Labs) instead of Program Files, so the in-plugin update replaces itself with no elevation and no dialog: the helper waits for the host to close, keeps the build it replaces, and runs the setup silently. The first 1.5.0 install is still yours to run once by hand, and it removes the old Program Files copy. Stem rows play: each row has its own play control and its own play position, and the same row drags out the file it plays. Stem width follows the source: stereo source gives stereo stems, the MONO/STEREO cell writes a genuinely single-channel file, a mono source stays mono and the cell is disabled, and the row reads the width back from the file it wrote. The tabs select the work, not the layout. The window is at the approved scale, with the company block (cherries plus FRTS Audio Labs) and a check-for-update control in the footer. Tempo is rebuilt on spectral-flux onsets with every autocorrelation peak scored by how well its beat grid explains the onsets; key is rebuilt on a tuning-corrected chromagram."
+            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Installs into the user profile (%LOCALAPPDATA%\Programs\Common\VST3\FRTS Audio Labs) instead of Program Files, so the in-plugin update replaces itself with no elevation and no dialog: the helper waits for the host to close, keeps the build it replaces, and runs the setup silently. The first 1.5.0 install is still yours to run once by hand, and it removes the old Program Files copy. Stem rows play: each row has its own play control and its own play position, and the same row drags out the file it plays. Stem width follows the source: stereo source gives stereo stems, the MONO/STEREO cell writes a genuinely single-channel file, a mono source stays mono and the cell is disabled, and the row reads the width back from the file it wrote. The tabs select the work, not the layout. The window is at the approved scale, with the company block (cherries plus FRTS Audio Labs) and a check-for-update control in the footer. Tempo is rebuilt on spectral-flux onsets with every autocorrelation peak scored by how well its beat grid explains the onsets; key is rebuilt on a chromagram that keeps only the strong spectral peaks of each frame, measures the recording's tuning from them, and removes the broadband floor drums put under every pitch class, which is why the old one answered a different key on every track."
           }
           gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 

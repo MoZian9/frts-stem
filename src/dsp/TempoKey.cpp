@@ -279,8 +279,8 @@ namespace
             // log magnitude, and every frame carries the same weight, so a loud
             // chorus cannot outvote a quiet verse and a loud low note cannot
             // outvote the chord above it
-            double frameSum = 0.0;
             std::vector<double> vals ((std::size_t) (kHi - kLo + 1), 0.0);
+            double frameSum = 0.0;
             for (int k = kLo; k <= kHi; ++k)
             {
                 const double m = std::log1p (1000.0 * (double) std::abs (buf[(std::size_t) k]));
@@ -289,13 +289,28 @@ namespace
             }
             if (frameSum <= 1e-9) continue;
 
-            for (int k = kLo; k <= kHi; ++k)
-            {
-                const double f = (double) k * sr / (double) frame;
-                if (f < fLo || f > fHi) continue;
-                const double mag = vals[(std::size_t) (k - kLo)] / frameSum;
-                if (mag <= 0.0) continue;
+            // only peaks close to the strongest one in this frame: a snare or a
+            // hat is a hundred small peaks, a note is one big one
+            double frameMax = 0.0;
+            for (auto v : vals) frameMax = std::max (frameMax, v);
+            const double floorLevel = frameMax - 2.5;
 
+            for (int k = kLo + 1; k < kHi; ++k)
+            {
+                const double m0 = vals[(std::size_t) (k - 1 - kLo)];
+                const double m1 = vals[(std::size_t) (k - kLo)];
+                const double m2 = vals[(std::size_t) (k + 1 - kLo)];
+                if (m1 < m0 || m1 < m2 || m1 <= 0.0 || m1 < floorLevel) continue;   // strong peaks only
+
+                double delta = 0.0;
+                const double den = m0 - 2.0 * m1 + m2;
+                if (std::abs (den) > 1e-12) delta = 0.5 * (m0 - m2) / den;
+                delta = std::max (-0.5, std::min (0.5, delta));
+
+                const double f = ((double) k + delta) * sr / (double) frame;
+                if (f < fLo || f > fHi) continue;
+
+                const double mag = m1 / frameSum;
                 const double midi = 69.0 + 12.0 * std::log2 (f / 440.0);
                 const double slot = midi * 3.0;              // three bins per semitone
                 const double base = std::floor (slot);
@@ -311,30 +326,49 @@ namespace
         for (auto v : hist) total += v;
         if (total <= 1e-12) return;
 
-        // pick the tuning offset that makes the 12 pitch classes sharpest
-        double bestScore = -1.0;
-        int bestShift = 0;
-        for (int shift = 0; shift < 3; ++shift)          // 0 .. 66 cents, i.e. -33 .. +33 around zero
+        // Tuning: the circular mean of how far the energy sits from the semitone
+        // grid. Peakiness scoring was biased (it always answered the same shift),
+        // this measures the offset instead of guessing it.
+        double sx = 0.0, sy = 0.0;
+        for (int b = 0; b < bins; ++b)
         {
-            double fold[12] = { 0 };
-            for (int b = 0; b < bins; ++b)
-                fold[(((b - shift) / 3) % 12 + 12) % 12] += hist[(std::size_t) b];
-            double s2 = 0.0, s1 = 0.0;
-            for (int i = 0; i < 12; ++i) { s2 += fold[i] * fold[i]; s1 += fold[i]; }
-            const double score = s1 > 0.0 ? s2 / (s1 * s1) : 0.0;
-            if (score > bestScore) { bestScore = score; bestShift = shift; }
+            const double within = (double) (b % 3) / 3.0;          // 0, 1/3, 2/3 of a semitone
+            const double ang = 2.0 * kPi * within;
+            sx += hist[(std::size_t) b] * std::cos (ang);
+            sy += hist[(std::size_t) b] * std::sin (ang);
         }
 
+        double offset = std::atan2 (sy, sx) / (2.0 * kPi);          // in semitones, -0.5 .. 0.5
+        if (offset > 0.5) offset -= 1.0;
+        if (offset < -0.5) offset += 1.0;
+
+        // the bins are a third of a semitone, so a shift of three is a whole tone
+        const int shiftBins = (int) std::llround (offset * 3.0);
+
         for (int b = 0; b < bins; ++b)
-            chroma[(((b - bestShift) / 3) % 12 + 12) % 12] += hist[(std::size_t) b];
+        {
+            // C++ integer division truncates towards zero, so the wrap has to be
+            // done before the divide or the first bins land a class too high
+            int bb = b - shiftBins;
+            if (bb < 0) bb += bins;
+            chroma[(bb / 3) % 12] += hist[(std::size_t) b];
+        }
 
-        // a shift of one third-tone bin is a third of a semitone: 33.3 cents
-        const int signedShift = bestShift > 1 ? bestShift - 3 : bestShift;
-        tuningCents = (double) signedShift * (100.0 / 3.0);
+        tuningCents = offset * 100.0;
 
-        // compress, so one loud sustained note cannot own the profile
+        // Remove the broadband floor: drums and noise put a little energy in
+        // every pitch class, and left in it flattens the profile until every key
+        // correlates the same. What is above the floor is the harmony.
+        double mean = 0.0;
+        for (int i = 0; i < 12; ++i) mean += chroma[i];
+        mean /= 12.0;
+
         double mx = 0.0;
-        for (int i = 0; i < 12; ++i) { chroma[i] = std::sqrt (chroma[i]); mx = std::max (mx, chroma[i]); }
+        for (int i = 0; i < 12; ++i)
+        {
+            chroma[i] = std::max (0.0, chroma[i] - mean);
+            mx = std::max (mx, chroma[i]);
+        }
         if (mx > 0.0) for (int i = 0; i < 12; ++i) chroma[i] /= mx;
     }
 
