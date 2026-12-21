@@ -1,5 +1,6 @@
 #include "Updater.h"
 #include "ed25519.h"
+#include <juce_cryptography/juce_cryptography.h>
 #include <memory>
 
 #if JUCE_WINDOWS
