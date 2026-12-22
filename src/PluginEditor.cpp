@@ -390,8 +390,6 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
 
     recArea = row.removeFromLeft (176);
     row.removeFromLeft (10);
-    dropArea = row.removeFromRight (250);
-    row.removeFromRight (10);
 
     // clearing the track sits next to it, not buried somewhere else
     clearButton = {};
@@ -411,35 +409,9 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
 
     fileArea = row.withTrimmedRight (10);
 
-    // drop zone: bigger than the chip it sits beside, and it answers the drag
-    {
-        const bool hot = dragActive && dragOverDrop;
-
-        juce::Path p;
-        p.addRoundedRectangle (dropArea.toFloat(), 9.0f);
-        g.setColour (hot ? t.accent.withAlpha (0.16f) : t.panel);
-        g.fillPath (p);
-
-        juce::PathStrokeType stroke (hot ? 1.8f : 1.0f);
-        juce::Path dashed;
-        const float dashPattern[] = { 4.0f, 3.0f };
-        stroke.createDashedStroke (dashed, p, dashPattern, 2, juce::AffineTransform(), 1.0f);
-        g.setColour (hot ? t.accent : t.dropBorder);
-        g.fillPath (dashed);
-
-        if (dragActive && ! dragOverDrop)
-        {
-            // somewhere else in the window: say it plainly rather than doing nothing
-            g.setColour (t.textMute.withAlpha (0.5f));
-            g.fillRoundedRectangle (dropArea.toFloat(), 9.0f);
-        }
-
-        text (g, hot ? ar (u8"Drop here") : ar (u8"Drop a beat here"),
-              dropArea.withTrimmedRight (38), hot ? 17.0f : 15.0f,
-              hot ? t.accent : t.text, juce::Justification::centredLeft, true);
-        text (g, "WAV · MP3 · FLAC · AIFF", dropArea.withTrimmedRight (38).withTrimmedTop (18),
-              9.5f, t.textMute, juce::Justification::centredLeft);
-    }
+    // The drop target is the card in the middle, not a box beside the controls:
+    // with a track loaded the card is gone, so the file field takes the drop.
+    dropArea = proc.hasAudio() ? fileArea : juce::Rectangle<int>();
 
     // file chip: the field the loaded track lands in. With nothing loaded it says
     // so, the same way the stem row does, instead of being an empty box beside a
@@ -461,8 +433,9 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     }
     else
     {
-        g.setColour (t.hair);
-        g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
+        const bool hot = dragActive && dragOverDrop;
+        g.setColour (hot ? t.accent : t.hair);
+        g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, hot ? 1.8f : 1.0f);
     }
 
     playArea = fileArea.removeFromLeft (52);
@@ -583,12 +556,16 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
 
     auto box = r.reduced (pad, 8).withSizeKeepingCentre (juce::jmin (r.getWidth() - 2 * pad, 560),
                                                          juce::jmin (r.getHeight() - 16, 210));
+    // the whole card is the drop target, and it says so
+    dropArea = box;
+    const bool hot = dragActive && dragOverDrop;
+
     juce::Path p;
     p.addRoundedRectangle (box.toFloat(), 16.0f);
-    g.setColour (t.panel);
+    g.setColour (hot ? t.accent.withAlpha (0.12f) : t.panel);
     g.fillPath (p);
-    g.setColour (t.hair);
-    g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 16.0f, 1.0f);
+    g.setColour (hot ? t.accent : t.hair);
+    g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 16.0f, hot ? 1.8f : 1.0f);
 
     auto inner = box.reduced (26, 20);
     text (g, ar (u8"Load a beat"), inner.removeFromTop (26), 16.0f, t.text, juce::Justification::centred, true);
@@ -601,7 +578,9 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
     pickButton = btn;
 
     inner.removeFromTop (14);
-    text (g, ar (u8"or drop it here"), inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centred);
+    text (g, hot ? ar (u8"Drop here") : ar (u8"Drop a beat here"),
+          inner.removeFromTop (20), hot ? 14.0f : 12.0f,
+          hot ? t.accent : t.textMute, juce::Justification::centred);
 }
 
 void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
