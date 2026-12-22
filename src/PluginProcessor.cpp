@@ -409,16 +409,16 @@ void Processor::resetAll()
 void Processor::ensureWorkForTab (int tab)
 {
     // the melody tab works on its own material; it never starts work on the beat
-    if (tab == 3)
+    if (tab == 1)
         return;
 
     if (! hasAudio())
         return;
 
-    if (tab != 2 && stemState.load() == noStems && stemProgress.load() <= 0.0f)
+    if (stemState.load() == noStems && stemProgress.load() <= 0.0f)
         startSeparation();
 
-    if (tab != 1 && analysing.load() == false)
+    if (analysing.load() == false)
         analyseAsync();
 }
 

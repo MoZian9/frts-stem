@@ -79,7 +79,7 @@ void Editor::paint (juce::Graphics& g)
     paintJobs (g, area.removeFromTop (jobsH));
     auto foot = area.removeFromBottom (footH);
 
-    if (tab == 4)
+    if (tab == 2)
     {
         // the matching workspace paints itself; it owns every control in it
         if (melody != nullptr) melody->setVisible (false);
@@ -89,7 +89,7 @@ void Editor::paint (juce::Graphics& g)
             match->setVisible (true);
         }
     }
-    else if (tab == 3)
+    else if (tab == 1)
     {
         // the melody workspace paints itself; it owns every control in it
         if (match != nullptr) match->setVisible (false);
@@ -99,20 +99,12 @@ void Editor::paint (juce::Graphics& g)
             melody->setVisible (true);
         }
     }
-    else if (tab == 2)
-    {
-        if (melody != nullptr) melody->setVisible (false);
-        if (match != nullptr) match->setVisible (false);
-        paintReadouts (g, area, true);
-    }
     else
     {
         if (melody != nullptr) melody->setVisible (false);
         if (match != nullptr) match->setVisible (false);
 
-        // the stems-only tab is the separation workspace: no tempo/key strip
-        if (tab != 1)
-            paintReadouts (g, area.removeFromTop (readH), false);
+        paintReadouts (g, area.removeFromTop (readH), false);
 
         paintSource (g, area.removeFromTop (srcH));
 
@@ -388,22 +380,22 @@ void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
 
     text (g, ar (u8"الشغل"), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredRight, true);
 
-    const int tabW = 92;
+    const int tabW = 124;
     int x = row.getRight() - 4;
-    for (int i = 4; i >= 0; --i)
+    for (int i = 2; i >= 0; --i)
     {
         tabArea[i] = juce::Rectangle<int> (x - tabW, row.getY(), tabW, row.getHeight());
         x -= tabW;
     }
 
-    auto seg = juce::Rectangle<int> (tabArea[0].getX(), row.getY(), tabW * 5 + 8, row.getHeight());
+    auto seg = juce::Rectangle<int> (tabArea[0].getX(), row.getY(), tabW * 3 + 8, row.getHeight());
     g.setColour (t.panel);
     g.fillRoundedRectangle (seg.toFloat(), 7.0f);
     g.setColour (t.hair);
     g.drawRoundedRectangle (seg.toFloat().reduced (0.5f), 7.0f, 1.0f);
 
-    const char* labels[5] = { u8"الاتنين", u8"ستيمات", u8"سرعة ومقام", u8"الميلودي", u8"المطابقة" };
-    for (int i = 0; i < 5; ++i)
+    const char* labels[3] = { u8"التقسيم", u8"الميلودي", u8"المطابقة" };
+    for (int i = 0; i < 3; ++i)
     {
         const bool on = proc.activeTab.load() == i;
         if (on)
@@ -1167,7 +1159,7 @@ void Editor::mouseDown (const juce::MouseEvent& e)
     for (int i = 0; i < 3; ++i)
         if (themeArea[i].contains (p)) { proc.themeChoice = i; repaint(); return; }
 
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 3; ++i)
         if (tabArea[i].contains (p))
         {
             proc.activeTab = i;
@@ -1295,10 +1287,10 @@ void Editor::mouseDrag (const juce::MouseEvent& e)
 
         // dropped on the melody tab it stays inside the plugin and becomes the
         // melody; anywhere else it is a file for the host
-        if (tabArea[3].contains (e.getPosition()))
+        if (tabArea[1].contains (e.getPosition()))
         {
             if (proc.loadMelodyFromStem (stem))
-                proc.activeTab = 3;
+                proc.activeTab = 1;
             repaint();
             return;
         }

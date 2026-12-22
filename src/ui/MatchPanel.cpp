@@ -69,7 +69,7 @@ void MatchPanel::resized()
     a.removeFromTop (rowGap);
 
     auto readRow = a.removeFromTop (readH);
-    fitBar = readRow.removeFromRight (240).reduced (0, 14);
+    fitBar = readRow.removeFromRight (320).reduced (0, 10);
     fitBadge = fitBar.removeFromRight (72);
     fitBar.removeFromRight (10);
 
@@ -180,7 +180,7 @@ void MatchPanel::paint (juce::Graphics& g)
     read.removeFromLeft (rowGap);
 
     cell (needsCell, ar (u8"محتاج"), both ? signedNumber (needs) : "-", both ? t.text : t.textDim);
-    cell (appliedCell, ar (u8"مطبق"), signedNumber (applied),
+    cell (appliedCell, ar (u8"المطبق"), signedNumber (applied),
           applied == needs && both ? t.accent : t.text);
 
     auto bar = fitBar;
@@ -189,19 +189,27 @@ void MatchPanel::paint (juce::Graphics& g)
     g.setColour (t.hair);
     g.drawRoundedRectangle (bar.toFloat().reduced (0.5f), 8.0f, 1.0f);
 
-    auto track = bar.reduced (12, 0).withSizeKeepingCentre (bar.getWidth() - 24, 8);
+    auto track = bar.reduced (12, 0).withSizeKeepingCentre (bar.getWidth() - 24, 10);
     g.setColour (t.panelAlt);
-    g.fillRoundedRectangle (track.toFloat(), 4.0f);
+    g.fillRoundedRectangle (track.toFloat(), 5.0f);
 
     const double fit = both ? proc.matchFit() : 0.0;
-    if (both)
+
+    // the colour carries the verdict as well as the length: a pair that does not
+    // sit together should look wrong before the number is read
+    const juce::Colour band = ! both        ? t.panelAlt
+                            : fit >= 85.0   ? t.wave[3]
+                            : fit >= 70.0   ? t.wave[1]
+                                            : t.wave[0];
+
+    if (both && fit > 0.0)
     {
-        g.setColour (t.wave[0]);
-        g.fillRoundedRectangle (track.toFloat().withWidth ((float) track.getWidth() * (float) (fit / 100.0)), 4.0f);
+        g.setColour (band);
+        g.fillRoundedRectangle (track.toFloat().withWidth ((float) track.getWidth() * (float) (fit / 100.0)), 5.0f);
     }
 
-    text (g, both ? juce::String (fit, 0) : juce::String ("-"), bar.reduced (12, 0).removeFromTop (22),
-          12.0f, t.textMute, juce::Justification::centred);
+    text (g, both ? juce::String (fit, 0) : juce::String ("-"), bar.reduced (12, 0).removeFromTop (24),
+          13.0f, both ? band : t.textMute, juce::Justification::centred, both);
 
     // ---- the two waveforms ----
     for (int s = 0; s < 2; ++s)
