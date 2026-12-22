@@ -102,6 +102,12 @@ int main (int argc, char** argv)
 
         mm->runDispatchLoopUntil (300);
 
+        std::printf ("melody: bpm %.2f source %.2f root %d minor %d semis %d\n",
+                     proc.melodyBpm(), proc.melodySourceBpm(), proc.melodySourceRoot(),
+                     (int) proc.melodySourceMinor(), proc.melodySemitones());
+        std::printf ("track: valid %d bpm %.2f key %d\n",
+                     (int) proc.getAnalysis().valid, proc.getAnalysis().bpm, proc.getAnalysis().keyIndex);
+
         frts::Editor editor (proc);
         editor.setSize (960, 600);
 
