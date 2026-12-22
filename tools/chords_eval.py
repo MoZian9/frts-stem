@@ -180,10 +180,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--zip', default='slakh-tiny.zip')
     parser.add_argument('--work', default='chords-work')
-    parser.add_argument('--tracks', type=int, default=6)
+    parser.add_argument('--tracks', type=int, default=20)
     parser.add_argument('--tool', required=True)
     parser.add_argument('--record', default='4603870')
-    parser.add_argument('--variants', default='all,triads,nobass,notuning,nomedian,plain')
+    parser.add_argument('--variants', default='baseline,bass,tuning,median,sevenths,all')
+    parser.add_argument('--tune', type=int, default=14, help='tracks used for tuning')
+    parser.add_argument('--test', type=int, default=6, help='held-back tracks, never tuned on')
     args = parser.parse_args()
 
     if not Path(args.zip).exists():
@@ -234,11 +236,18 @@ def main():
     variants = [v.strip() for v in args.variants.split(',') if v.strip()]
     results = {}
 
+    # the first --tune tracks are for choosing, the last --test are never touched
+    # while choosing: a number measured on tracks that shaped the change is not a number
+    tune_set = mixes[:args.tune]
+    test_set = mixes[args.tune:args.tune + args.test]
+    print('tuning on %d tracks, holding back %d' % (len(tune_set), len(test_set)))
+
     for variant in variants:
         hits = total = 0
+        testHits = testTotal = 0
         per_track = []
 
-        for mix in mixes[:args.tracks]:
+        for mix in tune_set:
             midis = sorted(mix.parent.rglob('*.mid'))
             midis.sort(key=lambda p: (p.stem.lower() != 'all_src', str(p)))
             if not midis:
@@ -293,17 +302,68 @@ def main():
             total += seen
             per_track.append((mix.parent.name, ok, seen, bpm))
 
+        for mix in test_set:
+            midis = sorted(mix.parent.rglob('*.mid'))
+            midis.sort(key=lambda p: (p.stem.lower() != 'all_src', str(p)))
+            if not midis:
+                continue
+
+            quarter_seconds, notes = parse_midi(midis[0])
+            if not notes or quarter_seconds <= 0:
+                continue
+
+            bpm = max(40.0, min(240.0, 60.0 / quarter_seconds))
+            length = max(e for _, e, _ in notes)
+            beats = int(length * bpm / 60.0)
+            if beats < 8:
+                continue
+
+            truth = label_beats(notes, bpm, beats)
+            out = subprocess.run([args.tool, str(mix), '%.3f' % bpm, variant],
+                                 capture_output=True, text=True)
+            if out.returncode != 0:
+                raise SystemExit('%s failed: %s' % (args.tool, out.stderr))
+
+            got = []
+            for line in out.stdout.strip().splitlines():
+                parts = line.split()
+                if len(parts) == 3:
+                    got.append((parts[0], float(parts[1]), float(parts[2])))
+
+            def core(name):
+                for suffix in ('maj7', 'm7', '7'):
+                    if name.endswith(suffix):
+                        return name[:-len(suffix)]
+                return name
+
+            def at(segments, t):
+                for name, a, b in segments:
+                    if a <= t < b:
+                        return name
+                return '?'
+
+            beat_s = 60.0 / bpm
+            for b in range(beats):
+                want = truth[b]
+                if want is None:
+                    continue
+                testTotal += 1
+                if core(at(got, b * beat_s)) == label_name(*want):
+                    testHits += 1
+
         if total:
-            results[variant] = (hits, total, per_track)
+            results[variant] = (hits, total, per_track, testHits, testTotal)
 
     if not results:
         raise SystemExit('nothing was scored')
 
     print()
-    print('| variant | correct | beats | accuracy |')
-    print('|---|---|---|---|')
-    for variant, (hits, total, _) in results.items():
-        print('| %s | %d | %d | %.1f%% |' % (variant, hits, total, 100.0 * hits / total))
+    print('| variant | tuning set | held-back set |')
+    print('|---|---|---|')
+    for variant, (hits, total, _, th, tt) in results.items():
+        print('| %s | %.1f%% (%d/%d) | %s |' % (
+            variant, 100.0 * hits / total, hits, total,
+            '%.1f%% (%d/%d)' % (100.0 * th / tt, th, tt) if tt else '-'))
 
     print()
     print('per track, best variant:')
@@ -311,7 +371,7 @@ def main():
     for name, ok, seen, bpm in best[1][2]:
         print('  %-24s %3d/%-3d  %.1f bpm' % (name[:24], ok, seen, bpm))
 
-    hits, total, _ = best[1]
+    hits, total, _, testHits, testTotal = best[1]
 
     if total == 0:
         raise SystemExit('no scored beats: the archive layout was not what this expected')
@@ -324,8 +384,10 @@ def main():
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as h:
             h.write('\n### Chord accuracy (Slakh, labels from MIDI)\n\n')
             h.write('| variant | correct | beats | accuracy |\n|---|---|---|---|\n')
-            for variant, (hv, tv, _) in results.items():
-                h.write('| %s | %d | %d | %.1f%% |\n' % (variant, hv, tv, 100.0 * hv / tv))
+            for variant, (hv, tv, _, th, tt) in results.items():
+                h.write('| %s | %.1f%% | %s |\n' % (
+                    variant, 100.0 * hv / tv,
+                    '%.1f%%' % (100.0 * th / tt) if tt else '-'))
             h.write('\n| track | correct | beats | bpm |\n|---|---|---|---|\n')
             for name, ok, seen, bpm in best[1][2]:
                 h.write('| %s | %d | %d | %.1f |\n' % (name, ok, seen, bpm))
