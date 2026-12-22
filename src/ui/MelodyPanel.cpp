@@ -50,7 +50,9 @@ Theme MelodyPanel::theme() const
     const int choice = proc.themeChoice.load();
     if (choice == 2) return Theme::light();
     if (choice == 1) return Theme::dark();
-    return juce::Desktop::getInstance().isDarkModeActive() ? Theme::light() : Theme::dark();
+    // the same rule the editor uses, or the window is light and its panels are
+    // dark, which is what the first snapshot from the build showed
+    return juce::Desktop::getInstance().isDarkModeActive() ? Theme::dark() : Theme::light();
 }
 
 void MelodyPanel::text (juce::Graphics& g, const juce::String& s, juce::Rectangle<int> r,
