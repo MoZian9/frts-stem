@@ -434,7 +434,7 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
 
         auto meta = proc.loadedMeta();
         if (proc.wasTruncated())
-            meta += ar (u8" · أول ١٠ دقايق");
+            meta += ar (u8" · ١٠ دقايق");
         text (g, meta, fileArea.reduced (8, 0).withTrimmedTop (31).withHeight (15), 11.0f, t.textMute, juce::Justification::centredRight);
     }
 
@@ -474,7 +474,7 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
             auto area = r.reduced (pad, 0);
             auto mid = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 460), 74);
             auto label = mid.removeFromTop (24);
-            text (g, ar (u8"بيفصل الستيمات"), label, 13.0f, t.text, juce::Justification::centred, true);
+            text (g, ar (u8"فصل"), label, 13.0f, t.text, juce::Justification::centred, true);
             mid.removeFromTop (12);
 
             auto bar = mid.removeFromTop (6).reduced (0, 0);
@@ -502,14 +502,14 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
             g.setColour (t.textMute);
             g.setFont (font (12.0f));
             const auto why = proc.separationError();
-            auto msg = ar (u8"الفصل ماقدرش يكمل");
+            auto msg = ar (u8"الفصل فشل");
 
             if (why.containsIgnoreCase ("runtime"))
-                msg = ar (u8"ملف التشغيل ناقص، سطّب البلاجن تاني");
+                msg = ar (u8"ملف التشغيل ناقص");
             else if (why.containsIgnoreCase ("model"))
-                msg = ar (u8"الموديل مش موجود");
+                msg = ar (u8"الموديل ناقص");
             else if (why.isNotEmpty())
-                msg = ar (u8"الفصل ماقدرش يكمل") + " · " + why;
+                msg = ar (u8"الفصل فشل") + " · " + why;
             g.drawText (msg, r.reduced (pad, 0), juce::Justification::centred, false);
             return;
         }
@@ -530,7 +530,7 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 16.0f, 1.0f);
 
     auto inner = box.reduced (26, 20);
-    text (g, ar (u8"حمّل بيت واعرف سرعته ومقامه"), inner.removeFromTop (26), 16.0f, t.text, juce::Justification::centred, true);
+    text (g, ar (u8"حمّل بيت"), inner.removeFromTop (26), 16.0f, t.text, juce::Justification::centred, true);
     inner.removeFromTop (14);
 
     auto btn = inner.removeFromTop (50).withSizeKeepingCentre (210, 50);
@@ -540,7 +540,7 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
     pickButton = btn;
 
     inner.removeFromTop (14);
-    text (g, ar (u8"أو اسحب الملف على النافذة"), inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centred);
+    text (g, ar (u8"أو اسحبه هنا"), inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centred);
 }
 
 void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
@@ -773,26 +773,26 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
     {
         case Processor::updateAvailable:
             title = ar (u8"تحديث جاهز");
-            line  = ar (u8"بينزل في الخلفية، وشغلك بيكمل");
+            line  = ar (u8"بينزّل");
             button = ar (u8"نزّله دلوقتي");
             break;
         case Processor::updateDownloading:
-            title = ar (u8"بينزّل التحديث");
+            title = ar (u8"بينزّل");
             break;
         case Processor::updateDownloaded:
             title = ar (u8"التحديث اتنزّل");
-            line  = ar (u8"دوس ثبّت، وبعد كده اقفل البرنامج وافتحه");
+            line  = ar (u8"ثبّت، وبعدها اقفل البرنامج");
             button = ar (u8"ثبّت");
             break;
         case Processor::updateInstalling:
             title = ar (u8"هيتثبت لوحده");
-            line  = ar (u8"اقفل البرنامج وافتحه تاني، ومش محتاج تعمل حاجه تاني");
+            line  = ar (u8"اقفل البرنامج وافتحه");
             button = ar (u8"تمام");
             break;
         default:
-            title = ar (u8"التحديث محصلش");
+            title = ar (u8"التحديث اتوقف");
             line  = proc.updateNote().isNotEmpty() ? proc.updateNote()
-                                                   : ar (u8"حاجة منعت التحديث. النسخة اللي عندك شغالة عادي.");
+                                                   : ar (u8"التحديث اتوقف");
             button = ar (u8"تمام");
             break;
     }
@@ -847,7 +847,6 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
 
-    text (g, ar (u8"الفصل تم على جهازك · مفيش سيرفر"), r.reduced (pad, 0), 11.5f, t.textMute, juce::Justification::centredLeft);
     text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 12.5f, t.textMute, juce::Justification::centredRight);
 }
 
@@ -913,7 +912,7 @@ void Editor::paintInfoCard (juce::Graphics& g)
 
     text (g, ar (u8"النسخة ") + "v" + juce::String (Processor::version),
          inner.removeFromTop (20), 13.0f, t.textDim, juce::Justification::centredRight);
-    text (g, ar (u8"VST3 · 64-bit · اتقسم على جهازك"),
+    text (g, ar (u8"VST3 · 64-bit"),
          inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centredRight);
 
     // an older copy under Program Files would win the host's scan and keep the
@@ -924,7 +923,7 @@ void Editor::paintInfoCard (juce::Graphics& g)
                        .getChildFile ("FRTS Audio Labs");
         if (stale.isDirectory())
         {
-            text (g, ar (u8"نسخة قديمة لسه في Program Files، امسحها عشان البلاجن يبقى واحد"),
+            text (g, ar (u8"نسخة قديمة في Program Files"),
                  inner.removeFromTop (34), 11.5f, juce::Colours::orange, juce::Justification::centredRight, true);
         }
     }
@@ -937,9 +936,9 @@ void Editor::paintInfoCard (juce::Graphics& g)
     switch (state)
     {
         case Processor::updateAvailable:   status = ar (u8"فيه تحديث ") + proc.updateVersion(); break;
-        case Processor::updateDownloading: status = ar (u8"بينزّل التحديث"); break;
-        case Processor::updateDownloaded:  status = ar (u8"التحديث اتنزّل، جاهز يتثبت"); break;
-        case Processor::updateInstalling:  status = ar (u8"هيتثبت لما تقفل البرنامج"); break;
+        case Processor::updateDownloading: status = ar (u8"بينزّل"); break;
+        case Processor::updateDownloaded:  status = ar (u8"جاهز للتثبيت"); break;
+        case Processor::updateInstalling:  status = ar (u8"هيتثبت بعد الإغلاق"); break;
         case Processor::updateFailed:      status = proc.updateNote(); break;
         case Processor::updateCurrent:     status = ar (u8"انت على آخر نسخة"); break;
         default: break;
@@ -957,7 +956,7 @@ void Editor::paintInfoCard (juce::Graphics& g)
         bp.addRoundedRectangle (checkButton.toFloat(), 8.0f);
         g.setColour (t.accent);
         g.fillPath (bp);
-        text (g, ar (u8"تحقق من التحديث"), checkButton, 14.0f, juce::Colours::white, juce::Justification::centred, true);
+        text (g, ar (u8"تحقق"), checkButton, 14.0f, juce::Colours::white, juce::Justification::centred, true);
     }
 }
 
@@ -1206,9 +1205,9 @@ void Editor::loadAndSeparate (const juce::File& f)
     auto opts = juce::MessageBoxOptions()
                   .withIconType (juce::MessageBoxIconType::QuestionIcon)
                   .withTitle (ar (u8"فيه تراك محمّل"))
-                  .withMessage (ar (u8"تحميل ملف جديد هيمسح التراك الحالي والستيمات اللي اتعملت منه، إلا اللي سجلتها عندك. تحمّل الجديد؟"))
-                  .withButton (ar (u8"امسحه وحمّل الجديد"))
-                  .withButton (ar (u8"سيبه زي ما هو"));
+                  .withMessage (ar (u8"استبدال التراك؟"))
+                  .withButton (ar (u8"امسح وحمّل"))
+                  .withButton (ar (u8"سيبه"));
 
     juce::Component::SafePointer<Editor> safe (this);
     juce::AlertWindow::showAsync (opts, [safe, f] (int result)
