@@ -348,7 +348,7 @@ jobs:
       - name: Build the measurement front end
         run: |
           cmake -S . -B sdr-build -A x64 -DCMAKE_BUILD_TYPE=Release -DFRTS_BUILD_SDR_TOOL=ON
-          cmake --build sdr-build --config Release --target demucs-onnx --parallel 4
+          cmake --build sdr-build --config Release --target demucs-onnx range_cli --parallel 4
 
       - name: Fetch the models under test
         shell: pwsh
@@ -406,6 +406,24 @@ jobs:
             --model "fp16=models\htdemucs_fp16.onnx" `
             --model "int8=models\htdemucs_int8.onnx"
           if ($LASTEXITCODE -ne 0) { throw "the separation measurement failed" }
+
+      # The range measurement is the matching section's whole answer, and it has
+      # only ever been checked on synthetic material. A separated vocal and a
+      # separated bass are the two cases that can break it: one is a real singer
+      # with consonants and breaths, the other is low and monophonic.
+      - name: Range on real vocals and bass
+        shell: pwsh
+        run: |
+          $tool = "sdr-build\Release\range_cli.exe"
+          if (!(Test-Path $tool)) { throw "the range tool was not built" }
+          $dirs = Get-ChildItem -Directory sdr-work\est\fp16 | Select-Object -First 3
+          if ($dirs.Count -eq 0) { throw "no separated stems were produced" }
+          foreach ($d in $dirs) {
+            foreach ($stem in @("vocals", "bass")) {
+              $f = Join-Path $d.FullName "$stem.wav"
+              if (Test-Path $f) { & $tool $f }
+            }
+          }
 
       - name: Report
         if: always()

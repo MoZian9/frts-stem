@@ -161,6 +161,7 @@ endif()
 # audio whose harmony is known from its MIDI. Same detector the plugin runs.
 option(FRTS_BUILD_CHORD_TOOL "Build the chord tool used to measure detection" OFF)
 if (FRTS_BUILD_CHORD_TOOL)
+    add_executable(range_cli tools/range_cli.cpp src/dsp/Range.cpp)
     add_executable(chords_cli tools/chords_cli.cpp src/dsp/Chords.cpp)
     target_include_directories(chords_cli PRIVATE src)
     set_target_properties(chords_cli PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
