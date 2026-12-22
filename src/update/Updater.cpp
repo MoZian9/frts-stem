@@ -20,6 +20,18 @@ namespace
     // model from an earlier version.
     juce::File localDir()
     {
+       #if JUCE_WINDOWS
+        // %LOCALAPPDATA%, which is where the installer puts the model, the helper
+        // and the staging files. JUCE's userApplicationDataDirectory is %APPDATA%
+        // (roaming), a different folder: reading there finds nothing, the models
+        // are never seen and the update helper is never found.
+        if (const auto* local = std::getenv ("LOCALAPPDATA"))
+            if (local != nullptr && *local != 0)
+                return juce::File (juce::String::fromUTF8 (local))
+                         .getChildFile ("FRTS Audio Labs")
+                         .getChildFile ("Bimbo Stem");
+       #endif
+
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                  .getChildFile ("FRTS Audio Labs")
                  .getChildFile ("Bimbo Stem");
