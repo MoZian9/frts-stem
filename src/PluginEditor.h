@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "ui/Theme.h"
 #include "ui/MelodyPanel.h"
+#include "ui/MatchPanel.h"
 
 namespace frts
 {
@@ -64,7 +65,8 @@ private:
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
 
     std::unique_ptr<MelodyPanel> melody;
-    juce::Rectangle<int> tabArea[4], themeArea[3], dropArea, fileArea, recArea, playArea,
+    std::unique_ptr<MatchPanel> match;
+    juce::Rectangle<int> tabArea[5], themeArea[3], dropArea, fileArea, recArea, playArea,
                          pickButton, handleArea[4], msArea[4], stemPlayArea[4], saveArea[4], updateButton, checkButton, infoButton, clearButton, resetButton,
                          backButton, reanalyseButton, muteArea[4], faderArea[4], tempoUp, tempoDown, keyRel;
     bool dragActive = false, dragOverDrop = false;

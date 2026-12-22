@@ -1571,7 +1571,7 @@ void Processor::clearMatch (int side)
         slot.seconds = 0.0;
     }
 
-    matchFit = 0.0;
+    matchFitValue = 0.0;
     matchNeeds = 0;
 }
 
@@ -1601,7 +1601,7 @@ void Processor::computeMatch()
 {
     if (! hasMatch (matchVocal) || ! hasMatch (matchMelody))
     {
-        matchFit = 0.0;
+        matchFitValue = 0.0;
         matchNeeds = 0;
         return;
     }
@@ -1624,7 +1624,7 @@ void Processor::computeMatch()
     const auto best = bestFit (va, audioRate, vb, audioRate);
 
     matchNeeds = -best.semitones;              // the interval the moving side needs
-    matchFit = best.fit;
+    matchFitValue = best.fit;
 }
 
 void Processor::refreshMatch()

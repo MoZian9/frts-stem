@@ -195,7 +195,7 @@ public:
     void setMatchSemitones (int side, int semitones);
 
     int    matchNeeded() const { return matchNeeds.load(); }
-    double matchFit() const { return matchFit.load(); }
+    double matchFit() const { return matchFitValue.load(); }
     void   refreshMatch();
 
     juce::File matchWavFile (int side);       // the side as it stands, moved
@@ -280,7 +280,7 @@ private:
     MatchSlot matchSlot[2];
     std::atomic<int> matchDir { 0 };
     std::atomic<int> matchNeeds { 0 };
-    std::atomic<double> matchFit { 0.0 };
+    std::atomic<double> matchFitValue { 0.0 };
     std::atomic<bool> matchBusy { false };
     std::unique_ptr<std::thread> matchWorker;
     mutable juce::CriticalSection matchLock;

@@ -61,6 +61,7 @@ target_sources(FRTSStem PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
     src/ui/MelodyPanel.cpp
+    src/ui/MatchPanel.cpp
     src/dsp/TempoKey.cpp
     src/dsp/ModelAnalyser.cpp
     src/dsp/Separator.cpp
