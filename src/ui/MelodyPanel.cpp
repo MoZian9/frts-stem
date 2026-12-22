@@ -102,12 +102,22 @@ void MelodyPanel::resized()
     juce::ignoreUnused (fromArea, toArea);
 
     auto mid = keyRow.reduced (nameW, 0);
-    const int btnW = 40, fieldW = 74;
-    minus  = mid.removeFromLeft (btnW);
-    down12 = mid.removeFromLeft (btnW + 4);
-    semisLabel.setBounds (mid.removeFromLeft (fieldW).reduced (2, 6));
-    up12   = mid.removeFromRight (btnW + 4);
-    plus   = mid.removeFromRight (btnW);
+    const int btnW = 36, fieldW = 78;
+
+    // the stepper sits either side of the field it changes; the octave pair is a
+    // separate group with its own word between the two buttons
+    auto semisGroup = mid.removeFromLeft (btnW + 4 + fieldW + 4 + btnW);
+    minus = semisGroup.removeFromLeft (btnW);
+    semisGroup.removeFromLeft (4);
+    semisLabel.setBounds (semisGroup.removeFromLeft (fieldW).reduced (2, 6));
+    semisGroup.removeFromLeft (4);
+    plus = semisGroup.removeFromLeft (btnW);
+
+    mid.removeFromLeft (18);
+    auto octGroup = mid.removeFromLeft (btnW + 4 + 64 + 4 + btnW);
+    down12 = octGroup.removeFromLeft (btnW);
+    octaveWord = octGroup.removeFromLeft (64);
+    up12 = octGroup.removeFromLeft (btnW);
     octaveDown = octaveUp = {};
 
     a.removeFromTop (rowGap);
@@ -224,9 +234,14 @@ void MelodyPanel::paint (juce::Graphics& g)
 
     auto mid = keyRow.reduced (96, 0);
     button (minus, "-", hover == 1, false);
+    button (plus, "+", hover == 4, false);
     button (down12, "-12", hover == 2, false);
     button (up12, "+12", hover == 3, false);
-    button (plus, "+", hover == 4, false);
+
+    // the word belongs between the two octave buttons, not after both of them
+    if (! octaveWord.isEmpty())
+        text (g, ar (u8"\u0623\u0648\u0643\u062a\u0627\u06a4"), octaveWord, 12.0f, t.textMute,
+              juce::Justification::centred);
 
     a.removeFromTop (rowGap);
 
@@ -287,7 +302,7 @@ void MelodyPanel::paint (juce::Graphics& g)
     semisLabel.setColour (juce::Label::textColourId, proc.melodySemitones() == 0 ? t.text : t.accent);
     semisLabel.setColour (juce::Label::backgroundColourId, t.panel);
 
-    button (play, proc.melodyPlaying() ? juce::String (u8"\u25a0") : juce::String (u8"\u25b6"),
+    button (play, proc.melodyPlaying() ? juce::String::fromUTF8 (u8"\u25a0") : juce::String::fromUTF8 (u8"\u25b6"),
             hover == 7, proc.melodyPlaying());
     // the arrow saves, the chip drags: both are true in a host and in the
     // standalone, where there is no host to drag into
@@ -407,9 +422,11 @@ void MelodyPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
     {
         // his span, as the outer bounds
         auto span = juce::Rectangle<int> (xFor (singer.lowMidi), bar.getY(), xFor (singer.highMidi) - xFor (singer.lowMidi), bar.getHeight());
-        g.setColour (t.panelAlt);
+        // visible in both themes: panel and panelAlt are two greys that barely
+        // differ in the light one, and a band nobody can see is not a band
+        g.setColour (t.hair.withAlpha (0.9f));
         g.fillRoundedRectangle (span.toFloat(), 6.0f);
-        g.setColour (t.hair);
+        g.setColour (t.textMute.withAlpha (0.5f));
         g.drawRoundedRectangle (span.toFloat().reduced (0.5f), 6.0f, 1.0f);
     }
 

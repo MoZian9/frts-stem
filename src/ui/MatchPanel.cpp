@@ -92,11 +92,14 @@ void MatchPanel::resized()
     // are one object
     const int cw = (readRow.getWidth() - rowGap) / 2;
     auto appliedBox = readRow.removeFromRight (cw);
-    auto steppers = appliedBox.removeFromRight (72).reduced (0, 8);
-    plus = steppers.removeFromRight (32);
+    appliedCellArea = appliedBox;                 // the box takes the whole width
+
+    auto steppers = appliedBox.reduced (8, 8).removeFromRight (68);
+    plus = steppers.removeFromRight (32);         // and the steppers live inside it
     steppers.removeFromRight (4);
     minus = steppers.removeFromRight (32);
-    appliedCellArea = appliedBox;
+    appliedValueArea = appliedBox.withTrimmedRight (76);
+
     needsCellArea = readRow.removeFromLeft (readRow.getWidth() - rowGap);
 
     a.removeFromTop (rowGap);
@@ -221,8 +224,10 @@ void MatchPanel::paint (juce::Graphics& g)
     };
 
     cell (needsCellArea, ar (u8"محتاج"), both ? signedNumber (needs) : "-", both ? t.text : t.textDim);
-    cell (appliedCellArea, ar (u8"المطبق"), signedNumber (applied),
-          applied == needs && both ? t.accent : t.text);
+    // the label over the whole box, the value clear of the steppers inside it
+    cell (appliedCellArea, ar (u8"المطبق"), juce::String(), t.text);
+    text (g, signedNumber (applied), appliedValueArea.withTrimmedTop (22), 19.0f,
+          applied == needs && both ? t.accent : t.text, juce::Justification::centred, true);
 
     button (minus, "-", false, hover == 3);
     button (plus, "+", false, hover == 4);
