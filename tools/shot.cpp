@@ -87,12 +87,13 @@ int main (int argc, char** argv)
         // The test line has no detected tempo or key, so the window would show its
         // empty states. These two are set here, deliberately, so the snapshot shows
         // a filled row; they are not a measurement and the report says so.
-        juce::Thread::sleep (1500);
+        // Wait for the real analysis rather than setting values by hand: the point
+        // of the snapshot is to show what the build works out, and if the models are
+        // missing the cells say so instead of showing a number nobody measured.
+        for (int i = 0; i < 200 && ! proc.getAnalysis().valid; ++i)
+            juce::Thread::sleep (100);
 
-        // after the load has finished, not before it
-        proc.setMelodyBpm (96.0);
-        proc.setMelodyTargetKey (0, true);
-        juce::Thread::sleep (200);
+        juce::Thread::sleep (400);
 
         frts::Editor editor (proc);
         editor.setSize (960, 600);

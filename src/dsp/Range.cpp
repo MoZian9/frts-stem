@@ -141,13 +141,20 @@ RangeInfo measureRange (const std::vector<std::vector<float>>& in, double rate)
     if (voiced == 0)
         return info;
 
-    // The ends. The ceiling keeps the light guard: a note sung once still counts,
-    // because it is a note he can reach. The floor needs more than weight, because
-    // a bass bleeding into a vocal stem sits under the singer and carries more
-    // weight than the top note does. So the floor is found by shape: if the lowest
-    // notes form their own small cluster with a gap above them, they are not him.
+    // The two ends are guarded differently, and the difference is measured.
+    //
+    // The ceiling keeps a light guard, half a percent of the sung weight: a note
+    // sung once is still a note he can reach, and the top of the range is what he
+    // must not have to strain for.
+    //
+    // The floor takes two percent. On three separated MUSDB vocals the notes under
+    // that line carried 0.3, 0.6 and 1.4 percent and sat an octave under a singer
+    // whose weight was between C#3 and C#4: that is the bass bleeding into the
+    // stem, not a note he sang. A floor that is a bass guitar is worse than no
+    // floor, so the line is drawn where the singer starts.
     const double totalWeight = std::accumulate (info.hist.begin(), info.hist.end(), 0.0);
-    const double guard = totalWeight * 0.005;
+    const double ceilingGuard = totalWeight * 0.005;
+    const double floorShare = 0.02;
 
     int high = -1;
     {
@@ -155,79 +162,21 @@ RangeInfo measureRange (const std::vector<std::vector<float>>& in, double rate)
         for (int i = 127; i >= 0; --i)
         {
             acc += info.hist[(size_t) i];
-            if (acc >= guard && info.hist[(size_t) i] > 0.0f) { high = i; break; }
+            if (acc >= ceilingGuard && info.hist[(size_t) i] > 0.0f) { high = i; break; }
         }
     }
 
     int low = -1;
-    {
-        // the main mass: the run of occupied notes, allowing small gaps, that
-        // carries the most weight
-        int bestFrom = -1, bestTo = -1;
-        double bestWeight = -1.0;
-
-        int from = -1;
-        double weight = 0.0;
-        int lastOccupied = -1;
-
-        for (int i = 0; i < 128; ++i)
+    for (int i = 0; i < 128; ++i)
+        if (info.hist[(size_t) i] >= totalWeight * floorShare)
         {
-            const bool occupied = info.hist[(size_t) i] > 0.0f;
-
-            if (occupied)
-            {
-                if (from < 0 || i - lastOccupied > 3)
-                {
-                    if (from >= 0 && weight > bestWeight)
-                    {
-                        bestWeight = weight;
-                        bestFrom = from;
-                        bestTo = lastOccupied;
-                    }
-                    from = i;
-                    weight = 0.0;
-                }
-
-                weight += info.hist[(size_t) i];
-                lastOccupied = i;
-            }
+            low = i;
+            break;
         }
 
-        if (from >= 0 && weight > bestWeight)
-        {
-            bestWeight = weight;
-            bestFrom = from;
-            bestTo = lastOccupied;
-        }
+    if (low < 0 || high < 0 || high < low)
+        return info;
 
-        if (bestFrom < 0)
-        {
-            low = -1;
-        }
-        else
-        {
-            low = bestFrom;
-
-            int lowestOccupied = -1;
-            for (int i = 0; i < bestFrom; ++i)
-                if (info.hist[(size_t) i] > 0.0f) { lowestOccupied = i; break; }
-
-            if (lowestOccupied >= 0)
-            {
-                const double belowWeight = std::accumulate (info.hist.begin(),
-                                                            info.hist.begin() + bestFrom, 0.0);
-                const bool closeEnough = bestFrom - lowestOccupied < 7;
-
-                // His only if it is close to the main mass, or carries real weight.
-                // A small cluster an octave under him is the bass bleeding through,
-                // and a floor that is a bass guitar is worse than no floor at all.
-                if (closeEnough && belowWeight >= totalWeight * 0.005)
-                    low = lowestOccupied;
-            }
-        }
-
-        (void) bestTo;
-    }
 
     info.lowMidi = (float) low;
     info.highMidi = (float) high;

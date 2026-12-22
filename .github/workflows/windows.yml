@@ -353,6 +353,24 @@ jobs:
           cmake -S . -B shot-build -A x64 -DCMAKE_BUILD_TYPE=Release -DFRTS_BUILD_SHOT=ON
           cmake --build shot-build --config Release --target FRTSSHot --parallel 4
 
+      - name: Fetch the analysis models
+        shell: pwsh
+        run: |
+          # The snapshot runs a real analysis, so it needs the same three models the
+          # plugin ships: beats and tempo, its log-mel front end, and key.
+          $dir = Get-ChildItem -Recurse shot-build -Filter FRTSSHot.exe | Select-Object -First 1
+          $models = Join-Path $dir.DirectoryName "models"
+          New-Item -ItemType Directory -Force -Path $models | Out-Null
+          $list = @(
+            @{ name = "beat_this_small0.onnx"; url = "https://huggingface.co/nilsbc/beat-this-onnx/resolve/main/beat_this_small0.onnx" },
+            @{ name = "logmel.onnx";           url = "https://huggingface.co/nilsbc/beat-this-onnx/resolve/main/logmel.onnx" },
+            @{ name = "skey.onnx";             url = "https://huggingface.co/musetric/skey-onnx/resolve/main/skey.onnx" }
+          )
+          foreach ($m in $list) {
+            Invoke-WebRequest -Uri $m.url -OutFile (Join-Path $models $m.name) -UseBasicParsing
+          }
+          Get-ChildItem $models | Select-Object Name, Length
+
       - name: Paint the window
         shell: pwsh
         run: |
