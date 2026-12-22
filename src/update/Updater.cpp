@@ -48,8 +48,10 @@ namespace
         const auto local = localDir();
         const auto shared = sharedDir();
 
-        const bool localHasModel = local.getChildFile ("models").getChildFile ("htdemucs_int8.onnx").existsAsFile();
-        const bool sharedHasModel = shared.getChildFile ("models").getChildFile ("htdemucs_int8.onnx").existsAsFile();
+        const bool localHasModel = local.getChildFile ("models").getChildFile ("htdemucs_fp16.onnx").existsAsFile()
+                                   || local.getChildFile ("models").getChildFile ("htdemucs_int8.onnx").existsAsFile();
+        const bool sharedHasModel = shared.getChildFile ("models").getChildFile ("htdemucs_fp16.onnx").existsAsFile()
+                                        || shared.getChildFile ("models").getChildFile ("htdemucs_int8.onnx").existsAsFile();
 
         if (! localHasModel && sharedHasModel)
             return shared;
@@ -275,7 +277,7 @@ void Updater::applyPendingModel()
     if (! pending.existsAsFile())
         return;
 
-    auto live = modelsDir().getChildFile ("htdemucs_int8.onnx");
+    auto live = modelsDir().getChildFile ("htdemucs_fp16.onnx");
     live.deleteFile();
 
     if (! pending.moveFileTo (live))

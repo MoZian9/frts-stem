@@ -26,8 +26,8 @@ UninstallDisplayName={#AppName}
 
 [Files]
 Source: "..\build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\*"; DestDir: "{localappdata}\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "model\htdemucs_int8.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: onlyifdoesntexist
-Source: "model\htdemucs_int8.json"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: onlyifdoesntexist
+Source: "model\htdemucs_fp16.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
+Source: "model\htdemucs_fp16.json"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
 Source: "model\beat_this_small0.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
 Source: "model\logmel.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
 Source: "model\skey.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
