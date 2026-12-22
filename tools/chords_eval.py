@@ -221,9 +221,14 @@ def main():
         with zipfile.ZipFile(args.zip) as z:
             z.extractall(work)
 
-    mixes = sorted(p for p in work.rglob('*.wav') if p.stem.lower() == 'mixture')
+    # Slakh names the mixture mix.wav; other exports call it mixture.wav
+    mixes = sorted(p for p in work.rglob('*.wav') if p.stem.lower() in ('mix', 'mixture'))
     if not mixes:
-        raise SystemExit('no mixtures in the archive')
+        every = [p for p in work.rglob('*') if p.is_file()]
+        print('the archive holds %d files; the first few are:' % len(every))
+        for p in every[:20]:
+            print('  ' + str(p.relative_to(work)))
+        raise SystemExit('no mixture file in the archive')
 
     hits = total = 0
     covered = 0
@@ -231,6 +236,7 @@ def main():
 
     for mix in mixes[:args.tracks]:
         midis = sorted(mix.parent.rglob('*.mid'))
+        midis.sort(key=lambda p: (p.stem.lower() != 'all_src', str(p)))
         if not midis:
             print('skip', mix.parent.name, '(no MIDI)')
             continue
