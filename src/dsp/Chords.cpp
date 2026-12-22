@@ -13,9 +13,9 @@ namespace
     // spelled out rather than M_PI, which MSVC does not define without a macro
     constexpr double pi = 3.14159265358979323846;
 
-    constexpr int fftOrder = 13;                 // 8192: a longer window for a stabler profile
+    constexpr int fftOrder = 12;                 // 4096, the window the first measurement used
     constexpr int fftSize = 1 << fftOrder;
-    constexpr int hop = 2048;
+    constexpr int hop = 1024;
     constexpr double lowestHz = 65.0;            // C2
     constexpr double highestHz = 4000.0;
     constexpr double bassHz = 260.0;             // below this is the bass, which names the root
