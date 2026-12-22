@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.5.6"
+  VERSION: "1.5.7"
 
 jobs:
   build:
@@ -198,7 +198,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if (-not $?) {
-            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Tempo and key now come from bundled models instead of the built-in estimator: Beat This! for the beat level and S-KEY for the key, both MIT, run on the ONNX Runtime the plugin already loads, with the built-in estimator kept as the fallback for a machine where the models did not arrive. Measured against tunebat on eleven tracks, the beat level lands within 2 percent on six of them; the five that disagree are listed in the build report, and the key lands on six of eleven. This is better than what shipped before and it is not yet right on everything, so it is a step, not a claim. Under it, the update helper is looked for under the name it is installed as, so an update can actually apply itself; a failed install leaves a note that the window shows instead of a dialog nobody clicks. The analyser reads long files in 30 second blocks, so a 14 minute track does not need its whole spectrogram in memory at once. Every plugin file and the models are read from the same per-user folder the installer writes to, which is what lets the plugin find its models and its update helper at all."
+            gh release create $tag --title "Bimbo Stem $env:VERSION" --notes "Tempo and key now come from bundled models instead of the built-in estimator: Beat This! for the beat level and S-KEY for the key, both MIT, run on the ONNX Runtime the plugin already loads, with the built-in estimator kept as the fallback for a machine where the models did not arrive. Measured against tunebat on eleven tracks, the beat level lands within 2 percent on six of them; the five that disagree are listed in the build report, and the key lands on six of eleven. This is better than what shipped before and it is not yet right on everything, so it is a step, not a claim. Under it, the update helper is looked for under the name it is installed as, so an update can actually apply itself; a failed install leaves a note that the window shows instead of a dialog nobody clicks. The analyser reads long files in 30 second blocks, so a 14 minute track does not need its whole spectrogram in memory at once. Every plugin file and the models are read from the same per-user folder the installer writes to, which is what lets the plugin find its models and its update helper at all. The update feed and the installer URL in the signed manifest both name the repository the releases are actually published to, and the setup no longer ends the helper that is waiting for it to finish."
           }
           gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 
