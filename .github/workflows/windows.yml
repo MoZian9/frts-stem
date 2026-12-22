@@ -95,10 +95,14 @@ jobs:
           if (!(Test-Path $module)) { throw "the plugin module is missing from the bundle: $module" }
           if (!(Test-Path $ort)) { throw "onnxruntime.dll is missing from the bundle: $ort" }
 
-          $app = "build\FRTSStem_artefacts\Release\Standalone\Bimbo Stem.exe"
-          if (!(Test-Path $app)) { throw "the standalone application is missing from the build: $app" }
-          if (!(Test-Path "build\FRTSStem_artefacts\Release\Standalone\onnxruntime.dll")) { throw "onnxruntime.dll is missing beside the standalone" }
-          Write-Host "standalone: $((Get-Item $app).Length) bytes"
+          $app = Get-ChildItem -Recurse build -Filter "Bimbo Stem.exe" | Where-Object { $_.FullName -notlike "*VST3*" } | Select-Object -First 1
+          if ($null -eq $app) { throw "the standalone application is missing from the build" }
+          $appDll = Join-Path $app.DirectoryName "onnxruntime.dll"
+          if (!(Test-Path $appDll)) { throw "onnxruntime.dll is missing beside the standalone" }
+          New-Item -ItemType Directory -Force -Path installer\bin | Out-Null
+          Copy-Item $app.FullName "installer\bin\Bimbo Stem.exe" -Force
+          Copy-Item $appDll "installer\bin\onnxruntime.dll" -Force
+          Write-Host "standalone: $($app.FullName) ($($app.Length) bytes)"
 
           $updater = Get-ChildItem -Recurse build -Filter BimboStemUpdater.exe | Select-Object -First 1
           if ($null -eq $updater) { throw "BimboStemUpdater.exe was not built" }
