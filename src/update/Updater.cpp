@@ -297,7 +297,7 @@ void Updater::notify (const juce::String& title, const juce::String& body)
     nid.uID = 1;
     nid.uFlags = NIF_INFO | NIF_ICON | NIF_MESSAGE;
     nid.uCallbackMessage = WM_APP + 1;
-    nid.hIcon = LoadIconW (nullptr, IDI_APPLICATION);
+    nid.hIcon = LoadIconW (nullptr, (LPCWSTR) IDI_APPLICATION);
     nid.dwInfoFlags = NIIF_INFO;
     copyWide (nid.szInfoTitle, sizeof (nid.szInfoTitle) / sizeof (WCHAR), title);
     copyWide (nid.szInfo, sizeof (nid.szInfo) / sizeof (WCHAR), body);
