@@ -147,9 +147,12 @@ namespace
 
 int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR, int)
 {
-    // one helper at a time: a second one would fight the first over the same files
-    HANDLE once = CreateMutexW (nullptr, TRUE, L"Global\\BimboStemUpdater");
-    if (once == nullptr || GetLastError() == ERROR_ALREADY_EXISTS)
+    // One helper at a time: a second one would fight the first over the same files.
+    // The name is per session, not global: creating a global object needs a
+    // privilege an ordinary user does not have, and failing here would silently
+    // skip the install. If the mutex cannot be created at all, carry on anyway.
+    HANDLE once = CreateMutexW (nullptr, TRUE, L"Local\\BimboStemUpdater");
+    if (once != nullptr && GetLastError() == ERROR_ALREADY_EXISTS)
     {
         logLine (L"another update helper is already running, leaving it to finish");
         return 0;
