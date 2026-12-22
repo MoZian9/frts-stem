@@ -46,7 +46,7 @@ const char* StemSeparator::stemName (int i)
 
 const char* StemSeparator::stemNameAr (int i)
 {
-    static const char* names[4] = { u8"فوكال", u8"درامز", u8"باس", u8"غيرها" };
+    static const char* names[4] = { u8"Vocals", u8"Drums", u8"Bass", u8"Other" };
     return names[juce::jlimit (0, 3, i)];
 }
 

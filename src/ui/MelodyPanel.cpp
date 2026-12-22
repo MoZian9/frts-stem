@@ -107,19 +107,26 @@ void MelodyPanel::resized()
     auto mid = keyRow.reduced (nameW, 0);
     const int btnW = 36, fieldW = 78;
 
-    // the stepper sits either side of the field it changes; the octave pair is a
-    // separate group with its own word between the two buttons
+    // Three steps and a field: one semitone, one whole tone, one octave, and the
+    // field takes any number he types. Each group carries its own word underneath,
+    // so no press is a guess and no word has to fit between two buttons.
     auto semisGroup = mid.removeFromLeft (btnW + 4 + fieldW + 4 + btnW);
     minus = semisGroup.removeFromLeft (btnW);
     semisGroup.removeFromLeft (4);
-    semisLabel.setBounds (semisGroup.removeFromLeft (fieldW).reduced (2, 6));
+    semisLabel.setBounds (semisGroup.removeFromLeft (fieldW).reduced (2, 4));
     semisGroup.removeFromLeft (4);
     plus = semisGroup.removeFromLeft (btnW);
 
-    mid.removeFromLeft (18);
-    auto octGroup = mid.removeFromLeft (btnW + 4 + 64 + 4 + btnW);
+    mid.removeFromLeft (16);
+    auto toneGroup = mid.removeFromLeft (btnW + 4 + btnW);
+    toneDown = toneGroup.removeFromLeft (btnW);
+    toneGroup.removeFromLeft (4);
+    toneUp = toneGroup.removeFromLeft (btnW);
+
+    mid.removeFromLeft (16);
+    auto octGroup = mid.removeFromLeft (btnW + 4 + btnW);
     down12 = octGroup.removeFromLeft (btnW);
-    octaveWord = octGroup.removeFromLeft (64);
+    octGroup.removeFromLeft (4);
     up12 = octGroup.removeFromLeft (btnW);
     octaveDown = octaveUp = {};
 
@@ -177,7 +184,7 @@ void MelodyPanel::paint (juce::Graphics& g)
     g.fillRoundedRectangle (pick.toFloat(), 6.0f);
     g.setColour (t.hair);
     g.drawRoundedRectangle (pick.toFloat().reduced (0.5f), 6.0f, 1.0f);
-    text (g, ar (u8"اختار ملف"), pick, 14.0f, t.text, juce::Justification::centred, true);
+    text (g, ar (u8"Choose file"), pick, 14.0f, t.text, juce::Justification::centred, true);
 
     auto info = drop.reduced (14, 0);
     if (proc.hasMelody())
@@ -189,7 +196,7 @@ void MelodyPanel::paint (juce::Graphics& g)
     }
     else
     {
-        text (g, ar (u8"اسحب الميلودي هنا"), info, 15.0f, t.textDim, juce::Justification::centred, false);
+        text (g, ar (u8"Drop melody here"), info, 15.0f, t.textDim, juce::Justification::centred, false);
     }
 
     a.removeFromTop (rowGap);
@@ -257,13 +264,20 @@ void MelodyPanel::paint (juce::Graphics& g)
     auto mid = keyRow.reduced (96, 0);
     button (minus, "-", hover == 1, false);
     button (plus, "+", hover == 4, false);
+    button (toneDown, "-2", hover == 10, false);
+    button (toneUp, "+2", hover == 11, false);
     button (down12, "-12", hover == 2, false);
     button (up12, "+12", hover == 3, false);
 
-    // the word belongs between the two octave buttons, not after both of them
-    if (! octaveWord.isEmpty())
-        text (g, ar (u8"\u0623\u0648\u0643\u062a\u0627\u06a4"), octaveWord, 12.0f, t.textMute,
-              juce::Justification::centred);
+    const auto unitWord = [&] (juce::Rectangle<int> a, juce::Rectangle<int> b, const juce::String& word)
+    {
+        auto area = a.getUnion (b).removeFromBottom (12);
+        text (g, word, area, 10.5f, t.textMute, juce::Justification::centred);
+    };
+
+    unitWord (minus, plus, "st");
+    unitWord (toneDown, toneUp, "tone");
+    unitWord (down12, up12, "oct");
 
     a.removeFromTop (rowGap);
 
@@ -333,7 +347,7 @@ void MelodyPanel::paint (juce::Graphics& g)
     // the arrow saves, the chip drags: both are true in a host and in the
     // standalone, where there is no host to drag into
     button (save, juce::String::fromUTF8 (u8"\u2193"), hover == 9, false);
-    button (out, ar (u8"اسحب"), hover == 8, false);
+    button (out, ar (u8"Drag"), hover == 8, false);
 
     // the tempo it arrived at, said once and small: one tempo on screen, and where
     // it came from beside it
@@ -347,7 +361,7 @@ void MelodyPanel::paint (juce::Graphics& g)
         // neutral dot inside «80.1» lets the reordering turn it into «1.80», which
         // is how a correct number came out looking wrong
         const auto lrm = juce::String::fromUTF8 (u8"\u200e");
-        text (g, ar (u8"\u0645\u0646 ") + lrm + juce::String (sourceBpm, 1) + lrm, sourceArea,
+        text (g, ar (u8"from ") + lrm + juce::String (sourceBpm, 1) + lrm, sourceArea,
               11.5f, t.textMute, juce::Justification::centredLeft);
     }
 
@@ -416,8 +430,8 @@ void MelodyPanel::paintStemRow (juce::Graphics& g, juce::Rectangle<int> r)
     const bool working = proc.stemsState() == Processor::separatingStems;
 
     const juce::String msg = working
-        ? ar (u8"\u0628\u064a\u062a\u0642\u0633\u0645 ") + juce::String (juce::roundToInt (proc.separationProgress() * 100.0f)) + "%"
-        : ar (u8"\u0645\u0641\u064a\u0634 \u062a\u0631\u0627\u0643 \u0645\u062a\u0642\u0633\u0645 \u0644\u0633\u0647");
+        ? ar (u8"Separating ") + juce::String (juce::roundToInt (proc.separationProgress() * 100.0f)) + "%"
+        : ar (u8"No track split yet");
 
     text (g, msg, r, 12.5f, t.textDim, juce::Justification::centredLeft);
 }
@@ -436,7 +450,7 @@ void MelodyPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
 
     if (! mel.valid)
     {
-        text (g, ar (u8"\u0627\u0644\u0645\u062f\u0649 \u0645\u0634 \u0645\u0642\u0631\u0648\u0621"),
+        text (g, ar (u8"Range unreadable"),
               r.reduced (14, 0), 12.5f, t.textDim, juce::Justification::centredLeft);
         return;
     }
@@ -495,6 +509,8 @@ void MelodyPanel::mouseMove (const juce::MouseEvent& e)
     if (minus.contains (p)) h = 1;
     else if (down12.contains (p)) h = 2;
     else if (up12.contains (p)) h = 3;
+    else if (toneDown.contains (p)) h = 10;
+    else if (toneUp.contains (p)) h = 11;
     else if (plus.contains (p)) h = 4;
     else if (bpmDown.contains (p)) h = 5;
     else if (bpmUp.contains (p)) h = 6;
@@ -543,6 +559,8 @@ void MelodyPanel::mouseDown (const juce::MouseEvent& e)
 
     if (minus.contains (p)) { nudge (-1); return; }
     if (plus.contains (p)) { nudge (1); return; }
+    if (toneDown.contains (p)) { nudge (-2); return; }
+    if (toneUp.contains (p)) { nudge (2); return; }
     if (down12.contains (p)) { nudge (-12); return; }
     if (up12.contains (p)) { nudge (12); return; }
 
@@ -619,7 +637,7 @@ void MelodyPanel::saveToDisk()
     const auto suggested = juce::File::getSpecialLocation (juce::File::userMusicDirectory)
                                .getChildFile (proc.melodyFileName());
 
-    saver = std::make_unique<juce::FileChooser> (juce::String::fromUTF8 (u8"\u062d\u0641\u0638 \u0627\u0644\u0645\u064a\u0644\u0648\u062f\u064a"),
+    saver = std::make_unique<juce::FileChooser> (juce::String::fromUTF8 (u8"Save melody"),
                                                  suggested, "*.wav");
 
     saver->launchAsync (juce::FileBrowserComponent::saveMode

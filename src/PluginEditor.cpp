@@ -194,7 +194,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.fillPath (bp);
         g.setColour (resetConfirm ? juce::Colours::orange : t.hair);
         g.drawRoundedRectangle (resetButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
-        text (g, resetConfirm ? ar (u8"متأكد؟") : ar (u8"ريست"), resetButton, 12.0f,
+        text (g, resetConfirm ? ar (u8"Sure?") : ar (u8"Reset"), resetButton, 12.0f,
               resetConfirm ? juce::Colours::orange : t.text, juce::Justification::centred, true);
     }
 
@@ -208,7 +208,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         g.fillPath (bp);
         g.setColour (t.hair);
         g.drawRoundedRectangle (reanalyseButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
-        text (g, proc.isAnalysing() ? ar (u8"بيحسب…") : ar (u8"احسب تاني"), reanalyseButton, 12.0f,
+        text (g, proc.isAnalysing() ? ar (u8"Analysing…") : ar (u8"Re-analyse"), reanalyseButton, 12.0f,
               proc.isAnalysing() ? t.textDim : t.text, juce::Justification::centred, true);
     }
 
@@ -237,7 +237,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
     // the names live only under the cursor: no permanent words on the control
     if (hoverTheme >= 0 && hoverTheme < 3)
     {
-        const char* names[3] = { u8"تلقائي", u8"غامق", u8"فاتح" };
+        const char* names[3] = { u8"Auto", u8"Dark", u8"Light" };
         const auto label = ar (names[hoverTheme]);
         const auto f = font (10.5f, true);
         const int w = (int) f.getStringWidthFloat (label) + 16;
@@ -281,13 +281,13 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
     const juce::String keySub = juce::String();
     const juce::String rateUnit = proc.hasAudio() ? juce::String (proc.rate() / 1000.0, 1) + " kHz" : juce::String();
     const juce::String chanSub = proc.hasAudio()
-                                   ? (ar (u8"ستيريو"))
+                                   ? (ar (u8"Stereo"))
                                    : juce::String();
 
     const Item items[3] = {
-        { u8"السرعة", bpmText, "BPM", bpmSub },
-        { u8"المقام", keyText, {}, keySub },
-        { u8"المدة",   dur,     rateUnit, chanSub }
+        { u8"Tempo", bpmText, "BPM", bpmSub },
+        { u8"Key", keyText, {}, keySub },
+        { u8"Length",   dur,     rateUnit, chanSub }
     };
 
     const int colW = r.getWidth() / 3;
@@ -332,7 +332,7 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
         g.fillPath (bp);
         g.setColour (proc.keyCorrected() ? t.border : t.hair);
         g.drawRoundedRectangle (b.toFloat().reduced (0.5f), 5.0f, 1.0f);
-        text (g, ar (u8"نسبي"), b, 11.5f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"Relative"), b, 11.5f, t.text, juce::Justification::centred, true);
     }
 
     for (int i = 0; i < 3; ++i)
@@ -347,15 +347,15 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
         if (! big)
         {
             auto inner = c.withTrimmedTop (14).withTrimmedBottom (14);
-            text (g, ar (items[i].label), inner.removeFromTop (19), 14.0f, t.textMute, juce::Justification::centredRight, true);
+            text (g, ar (items[i].label), inner.removeFromTop (19), 14.0f, t.textMute, juce::Justification::centredLeft, true);
 
             auto valueRow = inner.removeFromTop (60);
             auto unitArea = valueRow.removeFromLeft (66);
-            text (g, items[i].value, valueRow, 50.0f, t.text, juce::Justification::centredRight, true);
+            text (g, items[i].value, valueRow, 50.0f, t.text, juce::Justification::centredLeft, true);
             if (items[i].unit.isNotEmpty())
                 text (g, items[i].unit, unitArea, 13.0f, t.textDim, juce::Justification::centredLeft, true);
             if (items[i].sub.isNotEmpty())
-                text (g, items[i].sub, inner.removeFromTop (18), 12.5f, t.textMute, juce::Justification::centredRight);
+                text (g, items[i].sub, inner.removeFromTop (18), 12.5f, t.textMute, juce::Justification::centredLeft);
         }
         else
         {
@@ -378,7 +378,7 @@ void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
     const auto t = theme();
     auto row = r.reduced (pad, 0).withTrimmedTop (11).withHeight (34);
 
-    text (g, ar (u8"الشغل"), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredRight, true);
+    text (g, ar (u8"Sections"), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredLeft, true);
 
     const int tabW = 124;
     int x = row.getRight() - 4;
@@ -394,7 +394,7 @@ void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.hair);
     g.drawRoundedRectangle (seg.toFloat().reduced (0.5f), 7.0f, 1.0f);
 
-    const char* labels[3] = { u8"التقسيم", u8"الميلودي", u8"المطابقة" };
+    const char* labels[3] = { u8"Split", u8"Melody", u8"Match" };
     for (int i = 0; i < 3; ++i)
     {
         const bool on = proc.activeTab.load() == i;
@@ -433,7 +433,7 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
         g.fillPath (cpb);
         g.setColour (t.hair);
         g.drawRoundedRectangle (clearButton.toFloat().reduced (0.5f), 8.0f, 1.0f);
-        text (g, ar (u8"امسح التراك"), clearButton, 12.5f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"Clear track"), clearButton, 12.5f, t.text, juce::Justification::centred, true);
     }
 
     fileArea = row.withTrimmedRight (10);
@@ -461,11 +461,11 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
             g.fillRoundedRectangle (dropArea.toFloat(), 9.0f);
         }
 
-        text (g, hot ? ar (u8"سيبه هنا") : ar (u8"اسحب البيت هنا"),
+        text (g, hot ? ar (u8"Drop here") : ar (u8"Drop a beat here"),
               dropArea.withTrimmedRight (38), hot ? 17.0f : 15.0f,
-              hot ? t.accent : t.text, juce::Justification::centredRight, true);
+              hot ? t.accent : t.text, juce::Justification::centredLeft, true);
         text (g, "WAV · MP3 · FLAC · AIFF", dropArea.withTrimmedRight (38).withTrimmedTop (18),
-              9.5f, t.textMute, juce::Justification::centredRight);
+              9.5f, t.textMute, juce::Justification::centredLeft);
     }
 
     // file chip
@@ -499,12 +499,12 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
             g.fillPath (tri);
         }
 
-        text (g, proc.loadedName(), fileArea.reduced (8, 0).withTrimmedTop (10).withHeight (18), 14.0f, t.text, juce::Justification::centredRight, true);
+        text (g, proc.loadedName(), fileArea.reduced (8, 0).withTrimmedTop (10).withHeight (18), 14.0f, t.text, juce::Justification::centredLeft, true);
 
         auto meta = proc.loadedMeta();
         if (proc.wasTruncated())
-            meta += ar (u8" · ١٠ دقايق");
-        text (g, meta, fileArea.reduced (8, 0).withTrimmedTop (31).withHeight (15), 11.0f, t.textMute, juce::Justification::centredRight);
+            meta += ar (u8" · 10 min");
+        text (g, meta, fileArea.reduced (8, 0).withTrimmedTop (31).withHeight (15), 11.0f, t.textMute, juce::Justification::centredLeft);
     }
 
     // record chip: arms the capture of whatever the host feeds the plugin
@@ -517,13 +517,13 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
     {
         g.setColour (t.accent);
         g.fillRect ((float) recArea.getX() + 20.0f, (float) recArea.getCentreY() - 4.0f, 8.0f, 8.0f);
-        text (g, ar (u8"قف") + " · " + mmss (proc.captureSeconds()), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"Stop") + " · " + mmss (proc.captureSeconds()), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
     }
     else
     {
         g.setColour (t.accent);
         g.fillEllipse ((float) recArea.getX() + 22.0f, (float) recArea.getCentreY() - 3.5f, 7.0f, 7.0f);
-        text (g, ar (u8"سجّل من البرنامج"), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"Record from host"), recArea.withTrimmedLeft (40), 14.0f, t.text, juce::Justification::centred, true);
     }
 }
 
@@ -543,7 +543,7 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
             auto area = r.reduced (pad, 0);
             auto mid = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 460), 74);
             auto label = mid.removeFromTop (24);
-            text (g, ar (u8"فصل"), label, 13.0f, t.text, juce::Justification::centred, true);
+            text (g, ar (u8"Split"), label, 13.0f, t.text, juce::Justification::centred, true);
             mid.removeFromTop (12);
 
             auto bar = mid.removeFromTop (6).reduced (0, 0);
@@ -571,21 +571,21 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
             g.setColour (t.textMute);
             g.setFont (font (12.0f));
             const auto why = proc.separationError();
-            auto msg = ar (u8"الفصل فشل");
+            auto msg = ar (u8"Split failed");
 
             if (why.containsIgnoreCase ("runtime"))
-                msg = ar (u8"ملف التشغيل ناقص");
+                msg = ar (u8"Runtime missing");
             else if (why.containsIgnoreCase ("model"))
-                msg = ar (u8"الموديل ناقص");
+                msg = ar (u8"Model missing");
             else if (why.isNotEmpty())
-                msg = ar (u8"الفصل فشل") + " · " + why;
+                msg = ar (u8"Split failed") + " · " + why;
             g.drawText (msg, r.reduced (pad, 0), juce::Justification::centred, false);
             return;
         }
 
         g.setColour (t.textMute);
         g.setFont (font (13.0f));
-        g.drawText (ar (u8"مفيش ستيمات لسه"), r.reduced (pad, 0), juce::Justification::centred, false);
+        g.drawText (ar (u8"No stems yet"), r.reduced (pad, 0), juce::Justification::centred, false);
         return;
     }
 
@@ -599,17 +599,17 @@ void Editor::paintEmptyStems (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 16.0f, 1.0f);
 
     auto inner = box.reduced (26, 20);
-    text (g, ar (u8"حمّل بيت"), inner.removeFromTop (26), 16.0f, t.text, juce::Justification::centred, true);
+    text (g, ar (u8"Load a beat"), inner.removeFromTop (26), 16.0f, t.text, juce::Justification::centred, true);
     inner.removeFromTop (14);
 
     auto btn = inner.removeFromTop (50).withSizeKeepingCentre (210, 50);
     g.setColour (t.accent);
     g.fillRoundedRectangle (btn.toFloat(), 11.0f);
-    text (g, ar (u8"اختار ملف"), btn, 16.0f, juce::Colours::white, juce::Justification::centred, true);
+    text (g, ar (u8"Choose file"), btn, 16.0f, juce::Colours::white, juce::Justification::centred, true);
     pickButton = btn;
 
     inner.removeFromTop (14);
-    text (g, ar (u8"أو اسحبه هنا"), inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centred);
+    text (g, ar (u8"or drop it here"), inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centred);
 }
 
 void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
@@ -618,7 +618,7 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
     auto area = r.reduced (pad, 0);
 
     auto head = area.removeFromTop (30);
-    text (g, ar (u8"الستيمات"), head.removeFromRight (86), 14.0f, t.text, juce::Justification::centredRight, true);
+    text (g, ar (u8"Stems"), head.removeFromRight (86), 14.0f, t.text, juce::Justification::centredLeft, true);
 
     // the list scrolls under the header and the loaded-track row when it does
     // not fit, and shows no scrollbar when it does
@@ -651,7 +651,7 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
         g.setColour (t.wave[i]);
         g.fillRoundedRectangle ((float) row.getRight() - 1.0f, (float) row.getCentreY() - 14.0f, 3.0f, 28.0f, 2.0f);
-        text (g, ar (StemSeparator::stemNameAr (i)), nameArea, 15.0f, t.text, juce::Justification::centredRight, true);
+        text (g, ar (StemSeparator::stemNameAr (i)), nameArea, 15.0f, t.text, juce::Justification::centredLeft, true);
 
         // play this stem
         auto play = inner.removeFromLeft (42).withSizeKeepingCentre (34, 34);
@@ -720,7 +720,7 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
             g.fillRoundedRectangle (mute.toFloat(), 4.0f);
             g.setColour (muted ? t.accent : t.hair);
             g.drawRoundedRectangle (mute.toFloat().reduced (0.5f), 4.0f, 1.0f);
-            text (g, muted ? ar (u8"صامت") : ar (u8"سمع"), mute, 9.0f,
+            text (g, muted ? ar (u8"Mute") : ar (u8"Listen"), mute, 9.0f,
                   muted ? juce::Colours::white : t.textDim, juce::Justification::centred, true);
         }
 
@@ -744,7 +744,7 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         inner.removeFromLeft (10);
 
         // duration
-        text (g, mmss (proc.stemSeconds (i)), inner.removeFromLeft (44), 12.0f, t.textMute, juce::Justification::centredRight);
+        text (g, mmss (proc.stemSeconds (i)), inner.removeFromLeft (44), 12.0f, t.textMute, juce::Justification::centredLeft);
 
         // the stem's own waveform
         auto wave = inner.withTrimmedLeft (12).withTrimmedRight (12);
@@ -795,8 +795,8 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
                 g.fillEllipse ((float) handleBox.getX() + 12.0f + (float) gx * 4.5f,
                                (float) handleBox.getCentreY() - 6.0f + (float) gy * 5.0f, 2.2f, 2.2f);
 
-        text (g, ar (u8"اسحب للبرنامج"), handleBox.withTrimmedLeft (26).withTrimmedRight (10),
-              11.5f, t.text, juce::Justification::centredRight, true);
+        text (g, ar (u8"Drag to host"), handleBox.withTrimmedLeft (26).withTrimmedRight (10),
+              11.5f, t.text, juce::Justification::centredLeft, true);
     }
 
     g.restoreState();
@@ -855,32 +855,32 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
     switch (state)
     {
         case Processor::updateAvailable:
-            title = ar (u8"تحديث جاهز");
-            line  = ar (u8"بينزّل");
-            button = ar (u8"نزّله دلوقتي");
+            title = ar (u8"Update ready");
+            line  = ar (u8"Downloading");
+            button = ar (u8"Download now");
             break;
         case Processor::updateDownloading:
-            title = ar (u8"بينزّل");
+            title = ar (u8"Downloading");
             break;
         case Processor::updateDownloaded:
-            title = ar (u8"التحديث اتنزّل");
-            line  = ar (u8"ثبّت، وبعدها اقفل البرنامج");
-            button = ar (u8"ثبّت");
+            title = ar (u8"Update downloaded");
+            line  = ar (u8"Install, then quit");
+            button = ar (u8"Install");
             break;
         case Processor::updateInstalling:
-            title = ar (u8"هيتثبت لوحده");
-            line  = ar (u8"اقفل البرنامج وافتحه");
-            button = ar (u8"تمام");
+            title = ar (u8"Installs on quit");
+            line  = ar (u8"Quit and reopen");
+            button = ar (u8"OK");
             break;
         default:
-            title = ar (u8"التحديث اتوقف");
+            title = ar (u8"Update failed");
             line  = proc.updateNote().isNotEmpty() ? proc.updateNote()
-                                                   : ar (u8"التحديث اتوقف");
-            button = ar (u8"تمام");
+                                                   : ar (u8"Update failed");
+            button = ar (u8"OK");
             break;
     }
 
-    text (g, title, head.withTrimmedRight (14), 13.0f, t.text, juce::Justification::centredRight, true);
+    text (g, title, head.withTrimmedRight (14), 13.0f, t.text, juce::Justification::centredLeft, true);
     if (v.isNotEmpty())
         text (g, v, head, 9.5f, t.textMute, juce::Justification::centredLeft);
 
@@ -908,7 +908,7 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
     }
 
     if (line.isNotEmpty())
-        text (g, line, inner.removeFromTop (16), 10.5f, t.textMute, juce::Justification::centredRight);
+        text (g, line, inner.removeFromTop (16), 10.5f, t.textMute, juce::Justification::centredLeft);
 
     if (button.isNotEmpty())
     {
@@ -930,7 +930,7 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
 
-    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 12.5f, t.textMute, juce::Justification::centredRight);
+    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 12.5f, t.textMute, juce::Justification::centredLeft);
 }
 
 // The company and the update control live behind the cherry in the header, so
@@ -990,13 +990,13 @@ void Editor::paintInfoCard (juce::Graphics& g)
         g.fillPath (bp);
         g.setColour (t.hair);
         g.drawRoundedRectangle (backButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
-        text (g, ar (u8"رجوع"), backButton, 12.0f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"Back"), backButton, 12.0f, t.text, juce::Justification::centred, true);
     }
 
-    text (g, ar (u8"النسخة ") + "v" + juce::String (Processor::version),
-         inner.removeFromTop (20), 13.0f, t.textDim, juce::Justification::centredRight);
+    text (g, ar (u8"Version ") + "v" + juce::String (Processor::version),
+         inner.removeFromTop (20), 13.0f, t.textDim, juce::Justification::centredLeft);
     text (g, ar (u8"VST3 · 64-bit"),
-         inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centredRight);
+         inner.removeFromTop (20), 12.0f, t.textMute, juce::Justification::centredLeft);
 
     // an older copy under Program Files would win the host's scan and keep the
     // old build on screen; say where it is instead of letting him guess
@@ -1006,8 +1006,8 @@ void Editor::paintInfoCard (juce::Graphics& g)
                        .getChildFile ("FRTS Audio Labs");
         if (stale.isDirectory())
         {
-            text (g, ar (u8"نسخة قديمة في Program Files"),
-                 inner.removeFromTop (34), 11.5f, juce::Colours::orange, juce::Justification::centredRight, true);
+            text (g, ar (u8"Older copy in Program Files"),
+                 inner.removeFromTop (34), 11.5f, juce::Colours::orange, juce::Justification::centredLeft, true);
         }
     }
 
@@ -1018,18 +1018,18 @@ void Editor::paintInfoCard (juce::Graphics& g)
     juce::String status;
     switch (state)
     {
-        case Processor::updateAvailable:   status = ar (u8"فيه تحديث ") + proc.updateVersion(); break;
-        case Processor::updateDownloading: status = ar (u8"بينزّل"); break;
-        case Processor::updateDownloaded:  status = ar (u8"جاهز للتثبيت"); break;
-        case Processor::updateInstalling:  status = ar (u8"هيتثبت بعد الإغلاق"); break;
+        case Processor::updateAvailable:   status = ar (u8"Update ") + proc.updateVersion(); break;
+        case Processor::updateDownloading: status = ar (u8"Downloading"); break;
+        case Processor::updateDownloaded:  status = ar (u8"ready to install"); break;
+        case Processor::updateInstalling:  status = ar (u8"installs after quit"); break;
         case Processor::updateFailed:      status = proc.updateNote(); break;
-        case Processor::updateCurrent:     status = ar (u8"انت على آخر نسخة"); break;
+        case Processor::updateCurrent:     status = ar (u8"Up to date"); break;
         default: break;
     }
 
     if (status.isNotEmpty())
         text (g, status, inner.removeFromTop (22), 12.0f,
-              state == Processor::updateFailed ? juce::Colours::orange : t.text, juce::Justification::centredRight, true);
+              state == Processor::updateFailed ? juce::Colours::orange : t.text, juce::Justification::centredLeft, true);
 
     // the check button sits at the foot of the card; the reset is out in the
     // header where he can reach it without opening anything
@@ -1039,7 +1039,7 @@ void Editor::paintInfoCard (juce::Graphics& g)
         bp.addRoundedRectangle (checkButton.toFloat(), 8.0f);
         g.setColour (t.accent);
         g.fillPath (bp);
-        text (g, ar (u8"تحقق"), checkButton, 14.0f, juce::Colours::white, juce::Justification::centred, true);
+        text (g, ar (u8"Check"), checkButton, 14.0f, juce::Colours::white, juce::Justification::centred, true);
     }
 }
 
@@ -1222,7 +1222,7 @@ void Editor::saveStem (int stem)
     const auto suggested = juce::File::getSpecialLocation (juce::File::userMusicDirectory)
                                .getChildFile (proc.stemWavFile (stem).getFileName());
 
-    stemSaver = std::make_unique<juce::FileChooser> (ar (u8"حفظ الستيم"), suggested, "*.wav");
+    stemSaver = std::make_unique<juce::FileChooser> (ar (u8"Save stem"), suggested, "*.wav");
 
     stemSaver->launchAsync (juce::FileBrowserComponent::saveMode
                             | juce::FileBrowserComponent::canSelectFiles
@@ -1332,10 +1332,10 @@ void Editor::loadAndSeparate (const juce::File& f)
     // stems away: he gets to say yes or no, once
     auto opts = juce::MessageBoxOptions()
                   .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                  .withTitle (ar (u8"فيه تراك محمّل"))
-                  .withMessage (ar (u8"استبدال التراك؟"))
-                  .withButton (ar (u8"امسح وحمّل"))
-                  .withButton (ar (u8"سيبه"));
+                  .withTitle (ar (u8"A track is loaded"))
+                  .withMessage (ar (u8"Replace it?"))
+                  .withButton (ar (u8"Replace"))
+                  .withButton (ar (u8"Keep"));
 
     juce::Component::SafePointer<Editor> safe (this);
     juce::AlertWindow::showAsync (opts, [safe, f] (int result)
@@ -1363,10 +1363,10 @@ void Editor::toggleRecord()
         {
             auto opts = juce::MessageBoxOptions()
                           .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                          .withTitle (ar (u8"استبدال التراك؟"))
-                          .withMessage (ar (u8"استبدال التراك؟"))
-                          .withButton (ar (u8"امسح وحمّل"))
-                          .withButton (ar (u8"سيبه"));
+                          .withTitle (ar (u8"Replace it?"))
+                          .withMessage (ar (u8"Replace it?"))
+                          .withButton (ar (u8"Replace"))
+                          .withButton (ar (u8"Keep"));
 
             juce::Component::SafePointer<Editor> safe (this);
             juce::AlertWindow::showAsync (opts, [safe] (int result)

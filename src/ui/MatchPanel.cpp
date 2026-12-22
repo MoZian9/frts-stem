@@ -121,7 +121,7 @@ void MatchPanel::resized()
 void MatchPanel::paint (juce::Graphics& g)
 {
     const auto t = theme();
-    const char* names[2] = { u8"الفوكال", u8"الميلودي" };
+    const char* names[2] = { u8"Vocal", u8"Melody" };
     const int moving = proc.matchDirection();
 
     for (int s = 0; s < 2; ++s)
@@ -149,7 +149,7 @@ void MatchPanel::paint (juce::Graphics& g)
         }
         else
         {
-            text (g, ar (u8"اسحب هنا"), inner.removeFromTop (44), 15.0f, t.textDim,
+            text (g, ar (u8"Drop here"), inner.removeFromTop (44), 15.0f, t.textDim,
                   juce::Justification::centredLeft);
         }
 
@@ -158,7 +158,7 @@ void MatchPanel::paint (juce::Graphics& g)
         g.fillRoundedRectangle (pickArea.toFloat(), 6.0f);
         g.setColour (t.hair);
         g.drawRoundedRectangle (pickArea.toFloat().reduced (0.5f), 6.0f, 1.0f);
-        text (g, ar (u8"اختار ملف"), pickArea, 13.0f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"Choose file"), pickArea, 13.0f, t.text, juce::Justification::centred, true);
 
         // the stem row, or the reason there is not one
         if (proc.hasStems())
@@ -179,7 +179,7 @@ void MatchPanel::paint (juce::Graphics& g)
         }
         else if (! stemNote[s].isEmpty())
         {
-            text (g, ar (u8"\u0645\u0641\u064a\u0634 \u062a\u0631\u0627\u0643 \u0645\u062a\u0642\u0633\u0645 \u0644\u0633\u0647"),
+            text (g, ar (u8"No track split yet"),
                   stemNote[s], 11.5f, t.textDim, juce::Justification::centredLeft);
         }
 
@@ -194,7 +194,7 @@ void MatchPanel::paint (juce::Graphics& g)
         };
 
         chip (save[s], juce::String::fromUTF8 (u8"\u2193"), hover == 10 + s * 2);
-        chip (dragOut[s], ar (u8"اسحب"), hover == 11 + s * 2);
+        chip (dragOut[s], ar (u8"Drag"), hover == 11 + s * 2);
     }
 
     // ---- which side moves ----
@@ -207,8 +207,8 @@ void MatchPanel::paint (juce::Graphics& g)
         text (g, label, r, 14.0f, on ? juce::Colours::white : t.text, juce::Justification::centred, true);
     };
 
-    button (dirA, ar (u8"الفوكال يتحرك"), moving == Processor::matchVocal, hover == 1);
-    button (dirB, ar (u8"الميلودي يتحرك"), moving == Processor::matchMelody, hover == 2);
+    button (dirA, ar (u8"Move vocal"), moving == Processor::matchVocal, hover == 1);
+    button (dirB, ar (u8"Move melody"), moving == Processor::matchMelody, hover == 2);
 
     // ---- the two intervals and the number ----
     const bool both = proc.hasMatch (0) && proc.hasMatch (1);
@@ -230,9 +230,9 @@ void MatchPanel::paint (juce::Graphics& g)
         text (g, value, r, 19.0f, valueColour, juce::Justification::centred, true);
     };
 
-    cell (needsCellArea, ar (u8"محتاج"), both ? signedNumber (needs) : "-", both ? t.text : t.textDim);
+    cell (needsCellArea, ar (u8"Needs"), both ? signedNumber (needs) : "-", both ? t.text : t.textDim);
     // the label over the whole box, the value clear of the steppers inside it
-    cell (appliedCellArea, ar (u8"المطبق"), juce::String(), t.text);
+    cell (appliedCellArea, ar (u8"Applied"), juce::String(), t.text);
     text (g, signedNumber (applied), appliedValueArea.withTrimmedTop (22), 19.0f,
           applied == needs && both ? t.accent : t.text, juce::Justification::centred, true);
 
@@ -289,7 +289,7 @@ void MatchPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
 
     if (! singer.valid || ! mel.valid)
     {
-        text (g, ar (u8"\u0645\u0641\u064a\u0634 \u0645\u062f\u0649"), r.reduced (14, 0), 12.5f, t.textDim,
+        text (g, ar (u8"No range"), r.reduced (14, 0), 12.5f, t.textDim,
               juce::Justification::centredLeft);
         return;
     }
@@ -434,7 +434,7 @@ void MatchPanel::saveToDisk (int side)
     const auto suggested = juce::File::getSpecialLocation (juce::File::userMusicDirectory)
                                .getChildFile (proc.matchFileName (side));
 
-    saver = std::make_unique<juce::FileChooser> (ar (u8"\u062d\u0641\u0638"),
+    saver = std::make_unique<juce::FileChooser> (ar (u8"Save"),
                                                  suggested, "*.wav");
 
     saver->launchAsync (juce::FileBrowserComponent::saveMode
