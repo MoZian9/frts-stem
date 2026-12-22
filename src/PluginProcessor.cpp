@@ -1122,7 +1122,7 @@ bool Processor::loadMelody (const juce::File& file)
     const int n = (int) juce::jmin (reader->lengthInSamples,
                                     (juce::int64) (maxSeconds * sr));
 
-    juce::AudioBuffer<float> raw ((int) juce::jmax ((juce::uint32) 1, reader->numChannels), n);
+    juce::AudioBuffer<float> raw ((int) juce::jmax (1u, reader->numChannels), n);
     reader->read (&raw, 0, n, 0, true, true);
 
     // stereo at the host's rate, so playback never resamples and the render is the
@@ -1458,6 +1458,280 @@ double Processor::melodyPlayPosition() const
 {
     const juce::ScopedLock sl (melLock);
     return melRate > 0.0 ? (double) melPlayPos.load() / melRate : 0.0;
+}
+
+// ---- matching: a vocal and a melody, either moved to the other --------------
+// The fit number is not a key comparison. It is the pitch content of the two files
+// compared frame by frame after the shift, so two files in different keys can fit
+// and two files on one tonic can fight.
+
+bool Processor::hasMatch (int side) const
+{
+    const juce::ScopedLock sl (matchLock);
+    return matchSlot[juce::jlimit (0, 1, side)].audio.getNumSamples() > 0;
+}
+
+juce::String Processor::matchName (int side) const
+{
+    const juce::ScopedLock sl (matchLock);
+    return matchSlot[juce::jlimit (0, 1, side)].name;
+}
+
+double Processor::matchSeconds (int side) const
+{
+    const juce::ScopedLock sl (matchLock);
+    return matchSlot[juce::jlimit (0, 1, side)].seconds;
+}
+
+const std::vector<float>& Processor::matchPeaks (int side) const
+{
+    return matchSlot[juce::jlimit (0, 1, side)].peaks;
+}
+
+bool Processor::loadMatchFile (int side, const juce::File& file)
+{
+    const int idx = juce::jlimit (0, 1, side);
+    if (! file.existsAsFile())
+        return false;
+
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    if (reader == nullptr || reader->lengthInSamples <= 0)
+        return false;
+
+    const double sr = reader->sampleRate > 0.0 ? reader->sampleRate : audioRate;
+    const int n = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (maxSeconds * sr));
+
+    juce::AudioBuffer<float> raw ((int) juce::jmax (1u, reader->numChannels), n);
+    reader->read (&raw, 0, n, 0, true, true);
+
+    juce::AudioBuffer<float> st (2, n);
+    for (int ch = 0; ch < 2; ++ch)
+        st.copyFrom (ch, 0, raw, juce::jmin (ch, raw.getNumChannels() - 1), 0, n);
+
+    if (std::abs (sr - audioRate) > 1.0 && audioRate > 0.0)
+    {
+        const int outN = juce::jmax (1, (int) std::llround ((double) n * audioRate / sr));
+        juce::AudioBuffer<float> rs (2, outN);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            juce::LagrangeInterpolator interp;
+            interp.reset();
+            interp.process (sr / audioRate, st.getReadPointer (ch), rs.getWritePointer (ch), outN);
+        }
+        st = std::move (rs);
+    }
+
+    {
+        const juce::ScopedLock sl (matchLock);
+        auto& slot = matchSlot[idx];
+        slot.audio = std::move (st);
+        slot.name = file.getFileName();
+        slot.wav = {};
+        slot.wavState = {};
+        slot.semis = 0;
+        slot.seconds = audioRate > 0.0 ? (double) slot.audio.getNumSamples() / audioRate : 0.0;
+
+        const int buckets = 240;
+        slot.peaks.assign ((size_t) buckets, 0.0f);
+        const int total = slot.audio.getNumSamples();
+        if (total > 0)
+        {
+            for (int i = 0; i < buckets; ++i)
+            {
+                const int from = (int) ((juce::int64) i * total / buckets);
+                const int to = juce::jmax (from + 1, (int) ((juce::int64) (i + 1) * total / buckets));
+                float peak = 0.0f;
+                for (int ch = 0; ch < slot.audio.getNumChannels(); ++ch)
+                    peak = juce::jmax (peak, slot.audio.getMagnitude (ch, from, to - from));
+                slot.peaks[(size_t) i] = peak;
+            }
+
+            const float loudest = *std::max_element (slot.peaks.begin(), slot.peaks.end());
+            if (loudest > 0.0f)
+                for (auto& v : slot.peaks) v /= loudest;
+        }
+    }
+
+    refreshMatch();
+    return true;
+}
+
+void Processor::clearMatch (int side)
+{
+    const int idx = juce::jlimit (0, 1, side);
+    {
+        const juce::ScopedLock sl (matchLock);
+        auto& slot = matchSlot[idx];
+        slot.audio.setSize (0, 0);
+        slot.name = {};
+        slot.wav = {};
+        slot.wavState = {};
+        slot.semis = 0;
+        slot.peaks.clear();
+        slot.seconds = 0.0;
+    }
+
+    matchFit = 0.0;
+    matchNeeds = 0;
+}
+
+int Processor::matchSemitones (int side) const
+{
+    return matchSlot[juce::jlimit (0, 1, side)].semis.load();
+}
+
+void Processor::setMatchSemitones (int side, int semitones)
+{
+    const int idx = juce::jlimit (0, 1, side);
+    semitones = juce::jlimit (-36, 36, semitones);
+
+    if (matchSlot[idx].semis.load() == semitones)
+        return;
+
+    matchSlot[idx].semis = semitones;
+    renderMatchAsync (idx);
+}
+
+void Processor::setMatchDirection (int dir)
+{
+    matchDir = juce::jlimit (0, 1, dir);
+}
+
+void Processor::computeMatch()
+{
+    if (! hasMatch (matchVocal) || ! hasMatch (matchMelody))
+    {
+        matchFit = 0.0;
+        matchNeeds = 0;
+        return;
+    }
+
+    juce::AudioBuffer<float> a, b;
+    {
+        const juce::ScopedLock sl (matchLock);
+        a.makeCopyOf (matchSlot[matchVocal].audio);
+        b.makeCopyOf (matchSlot[matchMelody].audio);
+    }
+
+    std::vector<std::vector<float>> va (2), vb (2);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        va[(size_t) ch].assign (a.getReadPointer (ch), a.getReadPointer (ch) + a.getNumSamples());
+        vb[(size_t) ch].assign (b.getReadPointer (ch), b.getReadPointer (ch) + b.getNumSamples());
+    }
+
+    // what the vocal needs is the melody moved onto it, and the other way round
+    const auto best = bestFit (va, audioRate, vb, audioRate);
+
+    matchNeeds = -best.semitones;              // the interval the moving side needs
+    matchFit = best.fit;
+}
+
+void Processor::refreshMatch()
+{
+    matchBusy = true;
+
+    if (matchWorker && matchWorker->joinable())
+        matchWorker->join();
+
+    matchWorker = std::make_unique<std::thread> ([this]
+    {
+        computeMatch();
+        matchBusy = false;
+    });
+}
+
+void Processor::renderMatchAsync (int side)
+{
+    const int idx = juce::jlimit (0, 1, side);
+    matchBusy = true;
+
+    if (matchWorker && matchWorker->joinable())
+        matchWorker->join();
+
+    matchWorker = std::make_unique<std::thread> ([this, idx]
+    {
+        renderMatchNow (idx);
+        computeMatch();
+        matchBusy = false;
+    });
+}
+
+void Processor::renderMatchNow (int side)
+{
+    const int idx = juce::jlimit (0, 1, side);
+
+    juce::AudioBuffer<float> src;
+    juce::String name;
+    int semis = 0;
+    {
+        const juce::ScopedLock sl (matchLock);
+        src.makeCopyOf (matchSlot[idx].audio);
+        name = matchSlot[idx].name;
+        semis = matchSlot[idx].semis.load();
+    }
+
+    if (src.getNumSamples() <= 0)
+        return;
+
+    std::vector<std::vector<float>> in (2);
+    for (int ch = 0; ch < 2; ++ch)
+        in[(size_t) ch].assign (src.getReadPointer (ch), src.getReadPointer (ch) + src.getNumSamples());
+
+    auto out = transposeMelody (in, audioRate, { (float) semis, 1.0 });
+    if (out.empty())
+        return;
+
+    juce::AudioBuffer<float> rendered (2, (int) out[0].size());
+    for (int ch = 0; ch < 2; ++ch)
+        std::copy_n (out[(size_t) ch].begin(), out[0].size(), rendered.getWritePointer (ch));
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("FRTS Stem");
+    dir.createDirectory();
+
+    auto f = dir.getChildFile (matchFileName (idx));
+    writeWav (f, rendered, audioRate);
+
+    const juce::ScopedLock sl (matchLock);
+    matchSlot[idx].wav = f;
+    matchSlot[idx].wavState = juce::String (semis);
+}
+
+juce::String Processor::matchFileName (int side) const
+{
+    const int idx = juce::jlimit (0, 1, side);
+    const auto base = juce::File::createLegalFileName (matchSlot[idx].name.upToLastOccurrenceOf (".", false, false));
+    const juce::String which = idx == matchVocal ? "vocal" : "melody";
+    const int semis = matchSlot[idx].semis.load();
+    const juce::String state = (semis > 0 ? "+" : "") + juce::String (semis) + "st";
+
+    return (base.isEmpty() ? juce::String (which) : base + "_" + which) + "_" + state + ".wav";
+}
+
+juce::File Processor::matchWavFile (int side)
+{
+    const int idx = juce::jlimit (0, 1, side);
+    const auto want = matchFileName (idx);
+
+    if (! matchSlot[idx].wav.existsAsFile()
+        || matchSlot[idx].wavState != juce::String (matchSlot[idx].semis.load()))
+    {
+        if (matchWorker && matchWorker->joinable())
+            matchWorker->join();
+
+        renderMatchNow (idx);
+    }
+
+    return matchSlot[idx].wav;
+}
+
+bool Processor::saveMatchTo (int side, const juce::File& dest)
+{
+    const auto made = matchWavFile (side);
+    if (! made.existsAsFile() || dest.getFullPathName().isEmpty())
+        return false;
+
+    return made.copyFileTo (dest);
 }
 
 } // namespace frts

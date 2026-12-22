@@ -4,6 +4,7 @@
 #include "dsp/TempoKey.h"
 #include "dsp/Separator.h"
 #include "dsp/Transposer.h"
+#include "dsp/Match.h"
 #include "update/Updater.h"
 #include <array>
 #include <atomic>
@@ -177,6 +178,30 @@ public:
     bool   melodyPlaying() const { return melPlaying.load(); }
     double melodyPlayPosition() const;
 
+    // ---- matching: a vocal and a melody, either moved to the other ----------
+    enum MatchSide { matchVocal = 0, matchMelody = 1 };
+
+    bool loadMatchFile (int side, const juce::File& file);
+    void clearMatch (int side);
+    bool hasMatch (int side) const;
+    juce::String matchName (int side) const;
+    double matchSeconds (int side) const;
+    const std::vector<float>& matchPeaks (int side) const;
+
+    int  matchDirection() const { return matchDir.load(); }   // 0 = vocal moves, 1 = melody moves
+    void setMatchDirection (int dir);
+
+    int  matchSemitones (int side) const;
+    void setMatchSemitones (int side, int semitones);
+
+    int    matchNeeded() const { return matchNeeds.load(); }
+    double matchFit() const { return matchFit.load(); }
+    void   refreshMatch();
+
+    juce::File matchWavFile (int side);       // the side as it stands, moved
+    bool saveMatchTo (int side, const juce::File& dest);
+    juce::String matchFileName (int side) const;
+
     // tempo and key again, from the audio already loaded: no separation, no stems
     void reanalyse();
 
@@ -235,6 +260,30 @@ private:
     std::atomic<bool> playing { false };
     std::atomic<juce::int64> playPos { 0 };
     std::atomic<int> preview { -1 };
+
+    // matching
+    struct MatchSlot
+    {
+        juce::AudioBuffer<float> audio;
+        juce::String name;
+        std::atomic<int> semis { 0 };
+        juce::File wav;
+        juce::String wavState;
+        std::vector<float> peaks;
+        double seconds = 0.0;
+    };
+
+    void renderMatchAsync (int side);
+    void renderMatchNow (int side);
+    void computeMatch();
+
+    MatchSlot matchSlot[2];
+    std::atomic<int> matchDir { 0 };
+    std::atomic<int> matchNeeds { 0 };
+    std::atomic<double> matchFit { 0.0 };
+    std::atomic<bool> matchBusy { false };
+    std::unique_ptr<std::thread> matchWorker;
+    mutable juce::CriticalSection matchLock;
 
     // melody
     void renderMelodyAsync();
