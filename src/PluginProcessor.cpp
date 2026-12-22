@@ -1461,3 +1461,4 @@ extern "C" __declspec(dllexport) int FRTSSelfTestUpdate()
 
     note ("helper started for " + m.version);
     return 0;
+}
