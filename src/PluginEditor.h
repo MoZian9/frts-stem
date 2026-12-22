@@ -75,6 +75,9 @@ private:
     bool scrollDrag = false;
     int scrollDragStartY = 0, scrollDragStartScroll = 0;
     int dragStem = -1;
+    bool wasAnalysing = false;
+    int wasStemState = -1;
+    int wasUpdateState = -1;
     int dragFader = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)

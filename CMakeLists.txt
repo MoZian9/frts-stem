@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FRTSStem VERSION 1.5.10 LANGUAGES C CXX)
+project(FRTSStem VERSION 1.5.11 LANGUAGES C CXX)
 
 # The version the module reports. A test build can override it so the update
 # round trip can be proven with a genuinely newer module instead of the same one.

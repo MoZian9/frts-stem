@@ -1357,8 +1357,22 @@ void Editor::timerCallback()
         return;
     }
 
-    if (proc.isAnalysing() || proc.isPlaying() || proc.isCapturing()
-        || proc.stemsState() == Processor::separatingStems
-        || proc.updateState() == Processor::updateDownloading) repaint();
+    // keep drawing while something is moving, and draw once more when it stops,
+    // so a finished analysis or separation lands on screen without a click
+    const bool analysing = proc.isAnalysing();
+    const int stems = proc.stemsState();
+    const int up = proc.updateState();
+
+    const bool busy = analysing || proc.isPlaying() || proc.isCapturing()
+                      || stems == Processor::separatingStems
+                      || up == Processor::updateDownloading;
+
+    const bool changed = analysing != wasAnalysing || stems != wasStemState || up != wasUpdateState;
+    wasAnalysing = analysing;
+    wasStemState = stems;
+    wasUpdateState = up;
+
+    if (busy || changed)
+        repaint();
 }
 }
