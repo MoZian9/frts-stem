@@ -40,6 +40,13 @@ jobs:
           python tools/check_imports.py "$module"
           if ($LASTEXITCODE -ne 0) { throw "the module imports something that may not be on the user's machine" }
 
+      - name: Check the module exports the update test entry point
+        shell: pwsh
+        run: |
+          $module = "build\FRTSStem_artefacts\Release\VST3\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
+          python tools/list_exports.py "$module" InitDll ExitDll GetPluginFactory FRTSSelfTestUpdate
+          if ($LASTEXITCODE -ne 0) { throw "the module does not export what the host and the update test need" }
+
       - name: Check artefacts
         shell: pwsh
         run: Get-ChildItem -Recurse build/FRTSStem_artefacts | Select-Object FullName, Length | Format-Table -AutoSize

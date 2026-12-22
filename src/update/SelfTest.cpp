@@ -24,6 +24,13 @@ namespace
     }
 }
 
+// The export is forced explicitly: a link that uses a .def file would otherwise
+// drop it, and the round trip would fail on a missing name instead of on the
+// update itself.
+#if defined (_WIN32)
+ #pragma comment (linker, "/EXPORT:FRTSSelfTestUpdate")
+#endif
+
 extern "C" __declspec(dllexport) int FRTSSelfTestUpdate()
 {
     // 0 the helper was started, 1 the manifest could not be fetched or verified,
