@@ -158,12 +158,22 @@ def label_name(root, minor):
 def fetch(url, dest):
     if Path(dest).exists():
         return
-    with urllib.request.urlopen(url, timeout=120) as r, open(dest, 'wb') as f:
-        while True:
-            chunk = r.read(1 << 20)
-            if not chunk:
-                break
-            f.write(chunk)
+
+    import time
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(url, timeout=300) as r, open(dest, 'wb') as f:
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+            return
+        except Exception as error:
+            print('download %d failed: %s' % (attempt + 1, error))
+            time.sleep(10 * (attempt + 1))
+
+    raise SystemExit('the reference archive could not be downloaded')
 
 
 def main():
@@ -176,9 +186,22 @@ def main():
     args = parser.parse_args()
 
     if not Path(args.zip).exists():
+        # Zenodo answers with a gateway timeout often enough that a single try is
+        # a coin toss; the record is small and static, so retrying is cheap
+        import time
         api = 'https://zenodo.org/api/records/%s' % args.record
-        with urllib.request.urlopen(api, timeout=120) as r:
-            meta = json.load(r)
+        meta = None
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(api, timeout=180) as r:
+                    meta = json.load(r)
+                break
+            except Exception as error:
+                print('record lookup %d failed: %s' % (attempt + 1, error))
+                time.sleep(10 * (attempt + 1))
+
+        if meta is None:
+            raise SystemExit('the record could not be read from Zenodo after five tries')
         files = meta.get('files', [])
         if not files:
             raise SystemExit('the record lists no files')
