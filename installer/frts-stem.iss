@@ -1,6 +1,6 @@
 ; FRTS Stem - Windows installer (Inno Setup 6)
 #define AppName "Bimbo Stem"
-#define AppVersion "1.5.8"
+#define AppVersion "1.5.9"
 #define AppPublisher "FRTS Audio Labs"
 
 [Setup]

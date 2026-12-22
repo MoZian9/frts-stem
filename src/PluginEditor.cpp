@@ -789,7 +789,11 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
 {
     updateButton = {};
     const int state = proc.updateState();
-    if (state == Processor::updateIdle)
+
+    // nothing to say when he is current or a check is still running: the card
+    // carries those two states, and a banner would read like a failure
+    if (state == Processor::updateIdle || state == Processor::updateCurrent
+        || state == Processor::updateChecking)
         return;
 
     const auto t = theme();
@@ -1057,14 +1061,15 @@ void Editor::mouseDown (const juce::MouseEvent& e)
             infoOpen = false;
         else if (checkButton.contains (p))
             proc.requestUpdateCheck();
-        else if (! scrollBar.isEmpty() && scrollBar.expanded (4, 0).contains (p))
-        {
-            scrollDrag = true;
-            scrollDragStartY = p.y;
-            scrollDragStartScroll = scrollY;
-        }
-
         repaint();
+        return;
+    }
+
+    if (! scrollBar.isEmpty() && scrollBar.expanded (4, 0).contains (p))
+    {
+        scrollDrag = true;
+        scrollDragStartY = p.y;
+        scrollDragStartScroll = scrollY;
         return;
     }
 
