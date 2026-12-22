@@ -150,6 +150,12 @@ if (FRTS_BUILD_SDR_TOOL AND WIN32)
     if (MSVC)
         target_compile_options(demucs-onnx PRIVATE /utf-8)
     endif()
+    # the range measurement rides with the separation measurement: the stems it
+    # scores are the same stems the range code has to read
+    add_executable(range_cli tools/range_cli.cpp src/dsp/Range.cpp)
+    target_include_directories(range_cli PRIVATE src)
+    set_target_properties(range_cli PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+
     add_custom_command(TARGET demucs-onnx POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:demucs-onnx>"
@@ -161,7 +167,6 @@ endif()
 # audio whose harmony is known from its MIDI. Same detector the plugin runs.
 option(FRTS_BUILD_CHORD_TOOL "Build the chord tool used to measure detection" OFF)
 if (FRTS_BUILD_CHORD_TOOL)
-    add_executable(range_cli tools/range_cli.cpp src/dsp/Range.cpp)
     add_executable(chords_cli tools/chords_cli.cpp src/dsp/Chords.cpp)
     target_include_directories(chords_cli PRIVATE src)
     set_target_properties(chords_cli PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
