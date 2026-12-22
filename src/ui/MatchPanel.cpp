@@ -195,12 +195,11 @@ void MatchPanel::paint (juce::Graphics& g)
 
     const double fit = both ? proc.matchFit() : 0.0;
 
-    // the colour carries the verdict as well as the length: a pair that does not
-    // sit together should look wrong before the number is read
-    const juce::Colour band = ! both        ? t.panelAlt
-                            : fit >= 85.0   ? t.wave[3]
-                            : fit >= 70.0   ? t.wave[1]
-                                            : t.wave[0];
+    // No colour bands. The number was tested against pairs whose answer was known
+    // before it was measured, and it could not tell a pair that fits from two modes
+    // on one tonic: the clash scored above every genuine fit. A green bar there
+    // would be a lie, so the bar carries the number and nothing else.
+    const juce::Colour band = t.textMute;
 
     if (both && fit > 0.0)
     {
@@ -209,7 +208,7 @@ void MatchPanel::paint (juce::Graphics& g)
     }
 
     text (g, both ? juce::String (fit, 0) : juce::String ("-"), bar.reduced (12, 0).removeFromTop (24),
-          13.0f, both ? band : t.textMute, juce::Justification::centred, both);
+          13.0f, t.textMute, juce::Justification::centred);
 
     // ---- the two waveforms ----
     for (int s = 0; s < 2; ++s)
