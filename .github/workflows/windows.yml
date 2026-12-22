@@ -31,7 +31,7 @@ jobs:
         run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build --config Release --target FRTSStem_VST3 FRTSStemUpdater --parallel 4
+        run: cmake --build build --config Release --target FRTSStem_VST3 FRTSStem_Standalone FRTSStemUpdater --parallel 4
 
       - name: Check the module imports nothing but Windows
         shell: pwsh
