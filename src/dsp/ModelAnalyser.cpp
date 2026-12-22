@@ -112,7 +112,20 @@ namespace
             return a.distance < b.distance;
         });
 
-        return cands.front().value;
+        const double winner = cands.front().value;
+
+        // The half-tempo trap: two voters can agree an octave down while the beat
+        // grid is right, because a strong downbeat makes the activation repeat at
+        // half speed. When the winner sits under 70 BPM and twice it agrees with
+        // the beat grid's own reading, the grid is the one telling the truth.
+        const double grid = votes[0];
+        const double doubled = winner * 2.0;
+
+        if (winner < 70.0 && doubled <= 180.0 && grid > 0.0
+            && std::abs (grid - doubled) <= 0.02 * doubled)
+            return doubled;
+
+        return winner;
     }
 
     std::once_flag envOnce;
