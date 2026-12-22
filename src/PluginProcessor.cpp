@@ -355,6 +355,8 @@ void Processor::clearAll()
         audioRate = 44100.0;
         peaks.clear();
         analysis = Analysis();
+        tempoScale = 1.0;
+        keyShift = 0;
         truncated = false;
         fileName = {};
         sourceChannels = 2;
@@ -658,6 +660,8 @@ void Processor::stopCapture()
         fileName = ar (u8"تسجيل من البرنامج");
         truncated = false;
         analysis = Analysis();
+        tempoScale = 1.0;
+        keyShift = 0;
         computePeaks (audio, peaks);
     }
 
@@ -715,6 +719,8 @@ void Processor::loadFile (const juce::File& file)
         fileName = file.getFileName();
         truncated = cut;
         analysis = Analysis();
+        tempoScale = 1.0;
+        keyShift = 0;
         computePeaks (audio, peaks);
     }
 

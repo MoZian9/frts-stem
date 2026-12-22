@@ -109,6 +109,13 @@ public:
     const std::vector<float>& getPeaks() const { return peaks; }
 
     Analysis getAnalysis() const;
+
+    // a correction he makes by hand outranks the estimators, and it is what the
+    // window shows and what the stems carry
+    void nudgeTempo (bool doubleIt);
+    void toggleRelativeKey();
+    bool tempoCorrected() const { return tempoScale.load() != 1.0; }
+    bool keyCorrected() const { return keyShift.load() != 0; }
     bool     isAnalysing() const { return analysing.load(); }
 
     // theme: 0 = follow the system, 1 = dark, 2 = light
@@ -192,6 +199,8 @@ private:
     std::atomic<int> preview { -1 };
 
     Analysis analysis;
+    std::atomic<double> tempoScale { 1.0 };
+    std::atomic<int> keyShift { 0 };
     std::atomic<bool> analysing { false };
     std::atomic<int> analysisGen { 0 };
     std::unique_ptr<std::thread> worker;

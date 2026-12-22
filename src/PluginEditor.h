@@ -62,7 +62,7 @@ private:
 
     juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea,
                          pickButton, handleArea[4], msArea[4], stemPlayArea[4], updateButton, checkButton, infoButton, clearButton, resetButton,
-                         backButton, reanalyseButton, muteArea[4], faderArea[4];
+                         backButton, reanalyseButton, muteArea[4], faderArea[4], tempoUp, tempoDown, keyRel;
     bool dragActive = false, dragOverDrop = false;
     int  pendingLoad = -1;                 // 1 = replace the loaded track, 0 = keep it
     juce::File pendingFile;

@@ -266,6 +266,49 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
 
     const int colW = r.getWidth() / 3;
 
+    tempoUp = tempoDown = keyRel = {};
+
+    if (proc.hasAudio() && a.bpm > 0.0)
+    {
+        auto col = r.withTrimmedLeft (0).withWidth (colW).reduced (pad, 0);
+        auto row = juce::Rectangle<int> (col.getX(), r.getBottom() - 34, col.getWidth(), 22);
+        auto b1 = row.removeFromRight (44).withSizeKeepingCentre (40, 22);
+        row.removeFromRight (6);
+        auto b2 = row.removeFromRight (44).withSizeKeepingCentre (40, 22);
+
+        tempoDown = b2;
+        tempoUp = b1;
+
+        for (auto* b : { &b1, &b2 })
+        {
+            juce::Path bp;
+            bp.addRoundedRectangle (b->toFloat(), 5.0f);
+            g.setColour (t.panel);
+            g.fillPath (bp);
+            g.setColour (t.hair);
+            g.drawRoundedRectangle (b->toFloat().reduced (0.5f), 5.0f, 1.0f);
+        }
+
+        text (g, u8"×2", b1, 12.0f, t.text, juce::Justification::centred, true);
+        text (g, u8"÷2", b2, 12.0f, t.text, juce::Justification::centred, true);
+    }
+
+    if (a.valid)
+    {
+        auto col = r.withTrimmedLeft (colW).withWidth (colW).reduced (pad, 0);
+        auto b = juce::Rectangle<int> (col.getX(), r.getBottom() - 34, 78, 22);
+        b.setX (col.getRight() - b.getWidth());
+        keyRel = b;
+
+        juce::Path bp;
+        bp.addRoundedRectangle (b.toFloat(), 5.0f);
+        g.setColour (proc.keyCorrected() ? t.tabOn : t.panel);
+        g.fillPath (bp);
+        g.setColour (proc.keyCorrected() ? t.border : t.hair);
+        g.drawRoundedRectangle (b.toFloat().reduced (0.5f), 5.0f, 1.0f);
+        text (g, ar (u8"نسبي"), b, 11.5f, t.text, juce::Justification::centred, true);
+    }
+
     for (int i = 0; i < 3; ++i)
     {
         auto c = r.withTrimmedLeft (i * colW).withWidth (colW).reduced (pad, 0);
@@ -1080,6 +1123,10 @@ void Editor::mouseDown (const juce::MouseEvent& e)
             repaint();
             return;
         }
+
+    if (! tempoUp.isEmpty() && tempoUp.contains (p)) { proc.nudgeTempo (true); repaint(); return; }
+    if (! tempoDown.isEmpty() && tempoDown.contains (p)) { proc.nudgeTempo (false); repaint(); return; }
+    if (! keyRel.isEmpty() && keyRel.contains (p)) { proc.toggleRelativeKey(); repaint(); return; }
 
     if (pickButton.contains (p)) { openChooser(); return; }
     if (recArea.contains (p)) { toggleRecord(); return; }
