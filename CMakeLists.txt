@@ -195,6 +195,52 @@ if (FRTS_BUILD_SHOT AND WIN32)
         target_compile_options(FRTSSHot PRIVATE /utf-8)
     endif()
 
+    # The standalone must never pass its input through, and that is a claim worth a
+    # test rather than a reading of the code.
+    juce_add_console_app(FRTSSmoke PRODUCT_NAME "FRTSSmoke")
+    target_sources(FRTSSmoke PRIVATE
+        tools/standalone_smoke.cpp
+        src/PluginProcessor.cpp
+        src/PluginEditor.cpp
+        src/ui/MelodyPanel.cpp
+        src/ui/MatchPanel.cpp
+        src/dsp/TempoKey.cpp
+        src/dsp/ModelAnalyser.cpp
+        src/dsp/Separator.cpp
+        src/dsp/Transposer.cpp
+        src/dsp/Match.cpp
+        src/dsp/Range.cpp
+        src/dsp/OrtRuntime.cpp
+        src/update/Updater.cpp
+        ${FRTS_ED25519})
+
+    target_include_directories(FRTSSmoke PRIVATE
+        src
+        third_party/demucs/include
+        third_party/ed25519
+        third_party/signalsmith-stretch
+        third_party/signalsmith-linear/include
+        "${FRTS_ORT_DIR}/include")
+
+    target_compile_definitions(FRTSSmoke PRIVATE
+        ORT_API_MANUAL_INIT=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0
+        JUCE_REPORT_APP_USAGE=0
+        JUCE_STANDALONE_APPLICATION=1
+        FRTS_VERSION="${FRTS_BUILD_VERSION}")
+
+    target_link_libraries(FRTSSmoke PRIVATE
+        FRTSAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_cryptography)
+
+    if (MSVC)
+        target_compile_options(FRTSSmoke PRIVATE /utf-8)
+    endif()
+
     # the analysis models are loaded through onnxruntime, which must sit beside the
     # executable the same way it sits beside the plugin module
     add_custom_command(TARGET FRTSSHot POST_BUILD

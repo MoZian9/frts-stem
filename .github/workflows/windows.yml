@@ -360,7 +360,7 @@ jobs:
       - name: Build the snapshot tool
         run: |
           cmake -S . -B shot-build -A x64 -DCMAKE_BUILD_TYPE=Release -DFRTS_BUILD_SHOT=ON
-          cmake --build shot-build --config Release --target FRTSSHot --parallel 4
+          cmake --build shot-build --config Release --target FRTSSHot FRTSSmoke --parallel 4
 
       - name: Fetch the analysis models
         shell: pwsh
@@ -379,6 +379,14 @@ jobs:
             Invoke-WebRequest -Uri $m.url -OutFile (Join-Path $models $m.name) -UseBasicParsing
           }
           Get-ChildItem $models | Select-Object Name, Length
+
+      - name: Standalone pass-through smoke test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse shot-build -Filter FRTSSmoke.exe | Select-Object -First 1
+          if ($null -eq $exe) { throw "the smoke test was not built" }
+          & $exe.FullName
+          if ($LASTEXITCODE -ne 0) { throw "the standalone passed its input through" }
 
       - name: Paint the window
         shell: pwsh
