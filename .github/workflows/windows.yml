@@ -74,9 +74,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path installer\model | Out-Null
-          # fp16 weights: the fp32 model's precision at 91 MB. Measured on one CPU:
-          # 3.81 s per 7.8 s segment against 3.55 s for the int8 build, so 7% slower
-          # for a materially cleaner separation.
+          # fp16 weights: the fp32 model's precision at 91 MB. Measured against the
+          # int8 build on eight MUSDB18 excerpts by the separation-sdr job, the two
+          # score the same SI-SDR to within 0.01 dB, and fp16 takes about 45% longer
+          # per track. It is shipped because it is what the user already has and
+          # there is no measured quality difference to trade against the speed.
           $model = "installer\model\htdemucs_fp16.onnx"
           Invoke-WebRequest -Uri "https://huggingface.co/HRSadeghi/demucs-onnx/resolve/main/htdemucs_fp16.onnx" -OutFile $model
           Invoke-WebRequest -Uri "https://huggingface.co/HRSadeghi/demucs-onnx/resolve/main/htdemucs_fp16.json" -OutFile "installer\model\htdemucs_fp16.json"
