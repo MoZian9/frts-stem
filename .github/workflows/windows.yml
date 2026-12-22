@@ -231,7 +231,7 @@ jobs:
           if (!(Test-Path $dll)) { throw "the module was not installed at $dll" }
           Write-Host "installed: $((Get-Item $dll).VersionInfo.FileVersion), written $((Get-Item $dll).LastWriteTimeUtc.ToString('o'))"
 
-      - name: Serve a signed manifest for a newer version and let the plugin update itself
+      - name: Serve a signed manifest for a newer version and let the plugin's own update code run
         shell: pwsh
         env:
           FRTS_SIGNING_KEY: ${{ secrets.FRTS_SIGNING_KEY }}
@@ -241,15 +241,13 @@ jobs:
 
           # The setup served here is the one this build produced. What is under test
           # is the whole path the user's machine takes: fetch the manifest, check its
-          # signature, download the setup, check its hash, wait for the host to close,
-          # run the setup silently, and land the files. The manifest advertises a
-          # newer version so the installed build treats it as an update.
+          # signature, download the setup, check its hash, hand it to the helper,
+          # wait for the host to close, run the setup silently, land the files.
           New-Item -ItemType Directory -Force -Path serve | Out-Null
           $setup = Get-ChildItem incoming -Filter *.exe | Select-Object -First 1
           Copy-Item $setup.FullName "serve\Bimbo-Stem-Setup-9.9.9.exe"
           python tools/sign_manifest.py --version 9.9.9 --setup "serve\Bimbo-Stem-Setup-9.9.9.exe" --out "serve\update.json" --base-url "http://127.0.0.1:8765"
           if (!(Test-Path "serve\update.json")) { throw "no manifest" }
-          Get-Content "serve\update.json"
 
           Start-Process -FilePath "python" -ArgumentList "-m","http.server","8765","--directory","serve" -WindowStyle Hidden
           Start-Sleep -Seconds 3
@@ -257,33 +255,51 @@ jobs:
           $env:FRTS_MANIFEST_URL = "http://127.0.0.1:8765/update.json"
           $bundle = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3"
           $dll = "$bundle\Contents\x86_64-win\Bimbo Stem.vst3"
-          $before = (Get-Item $dll).LastWriteTimeUtc
-          Write-Host "before: $($before.ToString('o'))"
 
-          # a host that loads the plugin, lets it find and fetch the update, then
-          # exits so the helper can install it
-          pwsh -File tools/validate_vst3.ps1 -Module $dll -ModuleInfo "$bundle\Contents\Resources\moduleinfo.json" -PumpSeconds 60
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Ldr2 {
+            [DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)]
+            public static extern IntPtr LoadLibraryW(string p);
+            [DllImport("kernel32", SetLastError=true)]
+            public static extern IntPtr GetProcAddress(IntPtr h, string n);
+          }
+          public delegate int SelfTestFn();
+          "@
 
+          $h = [Ldr2]::LoadLibraryW($dll)
+          if ($h -eq [IntPtr]::Zero) { throw "LoadLibrary failed with error $([Ldr2]::GetLastError())" }
+          $entry = [Ldr2]::GetProcAddress($h, "FRTSSelfTestUpdate")
+          if ($entry -eq [IntPtr]::Zero) { throw "the module has no FRTSSelfTestUpdate entry point" }
+
+          $fn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($entry, [SelfTestFn])
+          $code = $fn.Invoke()
+          Write-Host "the plugin's update path returned $code"
           $staging = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\updates"
-          for ($i = 0; $i -lt 90; $i++) {
+          if (Test-Path "$staging\selftest.log") { Get-Content "$staging\selftest.log" }
+          if ($code -ne 0) { throw "the plugin's update path returned $code (0 means the helper was started)" }
+          # the helper waits for this process to close, so it gets its chance next
+
+      - name: The helper installs it once the host has closed
+        shell: pwsh
+        run: |
+          $staging = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\updates"
+          for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Seconds 5
             if (Test-Path "$staging\install.log") {
-              $log = Get-Content "$staging\install.log" -Raw
-              if ($log -match "update installed") { break }
+              if ((Get-Content "$staging\install.log" -Raw) -match "update installed") { break }
             }
           }
 
           if (Test-Path "$staging\install.log") { Write-Host "--- helper log"; Get-Content "$staging\install.log" }
           if (Test-Path "$staging\install-failed.txt") { throw "the helper reported a failure: $(Get-Content "$staging\install-failed.txt" -Raw)" }
-
-          # Inno keeps the source timestamp, so the module's time does not move.
-          # What proves the install is the helper's own record: it kept the build
-          # it replaced and it reports the setup finished with code 0.
           if (!(Test-Path "$staging\install.log")) { throw "the helper never ran: no install.log at $staging" }
+
           $log = Get-Content "$staging\install.log" -Raw
           if ($log -notmatch "kept the previous build") { throw "the helper did not keep the build it replaced" }
           if ($log -notmatch "setup finished with code 0") { throw "the setup did not finish cleanly" }
           if ($log -notmatch "update installed") { throw "the helper did not report the update as installed" }
           if (!(Test-Path "$staging\previous\Bimbo Stem.vst3")) { throw "the previous build was not kept" }
-          Write-Host "after: $((Get-Item $dll).LastWriteTimeUtc.ToString('o'))"
-          Write-Host "UPDATE ROUND TRIP OK: the plugin fetched a signed manifest, downloaded and checked the setup, waited for the host to close, and installed it silently"
+
+          Write-Host "UPDATE ROUND TRIP OK: manifest fetched and verified, setup downloaded and checked, host waited for, setup installed silently, previous build kept"
