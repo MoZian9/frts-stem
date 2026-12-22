@@ -9,6 +9,7 @@ namespace
     constexpr int rowGap = 10;
     constexpr int dropH = 66;
     constexpr int stemRowH = 34;
+    constexpr int rangeH = 48;
     constexpr int keyH = 48;
     constexpr int cellsH = 30;
     constexpr int tempoH = 48;
@@ -84,6 +85,10 @@ void MelodyPanel::resized()
     {
         stemNote = stemRow;
     }
+
+    a.removeFromTop (rowGap);
+
+    rangeStrip = a.removeFromTop (rangeH);
 
     a.removeFromTop (rowGap);
 
@@ -171,6 +176,16 @@ void MelodyPanel::paint (juce::Graphics& g)
     {
         auto stemRow = a.removeFromTop (stemRowH);
         paintStemRow (g, stemRow);
+    }
+
+    a.removeFromTop (rowGap);
+
+    a.removeFromTop (rowGap);
+
+    // ---- where it sits, against the singer when one is loaded ----
+    {
+        auto strip = a.removeFromTop (rangeH);
+        paintRange (g, strip);
     }
 
     a.removeFromTop (rowGap);
@@ -346,6 +361,70 @@ void MelodyPanel::paintStemRow (juce::Graphics& g, juce::Rectangle<int> r)
         : ar (u8"\u0645\u0641\u064a\u0634 \u062a\u0631\u0627\u0643 \u0645\u062a\u0642\u0633\u0645 \u0644\u0633\u0647");
 
     text (g, msg, r, 12.5f, t.textDim, juce::Justification::centredLeft);
+}
+
+void MelodyPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+
+    g.setColour (t.panel);
+    g.fillRoundedRectangle (r.toFloat(), 8.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 8.0f, 1.0f);
+
+    const auto mel = proc.melodyRange();
+    const auto singer = proc.singerRange();
+
+    if (! mel.valid)
+    {
+        text (g, ar (u8"\u0627\u0644\u0645\u062f\u0649 \u0645\u0634 \u0645\u0642\u0631\u0648\u0621"),
+              r.reduced (14, 0), 12.5f, t.textDim, juce::Justification::centredLeft);
+        return;
+    }
+
+    // the scale runs from the singer's floor to the singer's ceiling when there is
+    // a singer, so the melody is read against him rather than on its own
+    const bool haveSinger = singer.valid;
+    float lo = mel.lowMidi, hi = mel.highMidi;
+    if (haveSinger) { lo = juce::jmin (lo, singer.lowMidi); hi = juce::jmax (hi, singer.highMidi); }
+    lo -= 1.0f;
+    hi += 1.0f;
+
+    auto bar = r.reduced (14, 0).withSizeKeepingCentre (r.getWidth() - 28, 12);
+    const auto xFor = [&] (float midi) { return bar.getX() + (int) ((midi - lo) / (hi - lo) * (float) bar.getWidth()); };
+
+    if (haveSinger)
+    {
+        // his span, as the outer bounds
+        auto span = juce::Rectangle<int> (xFor (singer.lowMidi), bar.getY(), xFor (singer.highMidi) - xFor (singer.lowMidi), bar.getHeight());
+        g.setColour (t.panelAlt);
+        g.fillRoundedRectangle (span.toFloat(), 6.0f);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (span.toFloat().reduced (0.5f), 6.0f, 1.0f);
+    }
+
+    // the melody as it stands: its ends, and where its weight sits
+    auto ends = juce::Rectangle<int> (xFor (mel.lowMidi), bar.getY() + 2, juce::jmax (2, xFor (mel.highMidi) - xFor (mel.lowMidi)), bar.getHeight() - 4);
+    g.setColour (t.wave[0].withAlpha (0.55f));
+    g.fillRoundedRectangle (ends.toFloat(), 4.0f);
+
+    auto weight = juce::Rectangle<int> (xFor (mel.tessituraLow), bar.getY() + 1,
+                                        juce::jmax (3, xFor (mel.tessituraHigh) - xFor (mel.tessituraLow)), bar.getHeight() - 2);
+    g.setColour (t.accent);
+    g.fillRoundedRectangle (weight.toFloat(), 5.0f);
+
+    // the two ends named, once each
+    const auto nameOf = [] (float midi)
+    {
+        static const char* n[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const int m = (int) std::lround (midi);
+        return juce::String (n[((m % 12) + 12) % 12]) + juce::String (m / 12 - 1);
+    };
+
+    text (g, nameOf (mel.lowMidi), r.reduced (14, 0).removeFromBottom (16).removeFromLeft (60), 11.0f, t.textMute,
+          juce::Justification::bottomLeft);
+    text (g, nameOf (mel.highMidi), r.reduced (14, 0).removeFromBottom (16).removeFromRight (60), 11.0f, t.textMute,
+          juce::Justification::bottomRight);
 }
 
 void MelodyPanel::mouseMove (const juce::MouseEvent& e)

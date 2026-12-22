@@ -1357,6 +1357,7 @@ void Processor::renderMelodyNow (int generation)
     {
         const juce::ScopedLock sl (melLock);
         melRendered = std::move (rendered);
+        measureMelodyRange();
     }
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("FRTS Stem");
@@ -1559,6 +1560,7 @@ bool Processor::loadMatchFile (int side, const juce::File& file)
         }
     }
 
+    measureSingerRange();
     refreshMatch();
     return true;
 }
@@ -1602,6 +1604,54 @@ void Processor::setMatchSemitones (int side, int semitones)
 void Processor::setMatchDirection (int dir)
 {
     matchDir = juce::jlimit (0, 1, dir);
+}
+
+frts::RangeInfo Processor::melodyRange() const
+{
+    const juce::ScopedLock sl (rangeLock);
+    return melodyRangeInfo;
+}
+
+frts::RangeInfo Processor::singerRange() const
+{
+    const juce::ScopedLock sl (rangeLock);
+    return singerRangeInfo;
+}
+
+void Processor::measureMelodyRange()
+{
+    std::vector<std::vector<float>> in (2);
+    {
+        const juce::ScopedLock sl (melLock);
+        if (melRendered.getNumSamples() <= 0)
+            return;
+        for (int ch = 0; ch < 2; ++ch)
+            in[(size_t) ch].assign (melRendered.getReadPointer (juce::jmin (ch, melRendered.getNumChannels() - 1)),
+                                    melRendered.getReadPointer (juce::jmin (ch, melRendered.getNumChannels() - 1))
+                                        + melRendered.getNumSamples());
+    }
+
+    auto r = measureRange (in, audioRate);
+    const juce::ScopedLock sl (rangeLock);
+    melodyRangeInfo = r;
+}
+
+void Processor::measureSingerRange()
+{
+    std::vector<std::vector<float>> in (2);
+    {
+        const juce::ScopedLock sl (matchLock);
+        const auto& a = matchSlot[matchVocal].audio;
+        if (a.getNumSamples() <= 0)
+            return;
+        for (int ch = 0; ch < 2; ++ch)
+            in[(size_t) ch].assign (a.getReadPointer (juce::jmin (ch, a.getNumChannels() - 1)),
+                                    a.getReadPointer (juce::jmin (ch, a.getNumChannels() - 1)) + a.getNumSamples());
+    }
+
+    auto r = measureRange (in, audioRate);
+    const juce::ScopedLock sl (rangeLock);
+    singerRangeInfo = r;
 }
 
 void Processor::computeMatch()

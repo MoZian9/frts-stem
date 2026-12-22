@@ -5,6 +5,7 @@
 #include "dsp/Separator.h"
 #include "dsp/Transposer.h"
 #include "dsp/Match.h"
+#include "dsp/Range.h"
 #include "update/Updater.h"
 #include <array>
 #include <atomic>
@@ -197,6 +198,10 @@ public:
     double matchSeconds (int side) const;
     const std::vector<float>& matchPeaks (int side) const;
 
+    // where the melody sits, and where the singer sits, in midi notes
+    frts::RangeInfo melodyRange() const;
+    frts::RangeInfo singerRange() const;
+
     int  matchDirection() const { return matchDir.load(); }   // 0 = vocal moves, 1 = melody moves
     void setMatchDirection (int dir);
 
@@ -285,6 +290,11 @@ private:
     void renderMatchAsync (int side);
     void renderMatchNow (int side);
     void computeMatch();
+    void measureMelodyRange();
+    void measureSingerRange();
+
+    frts::RangeInfo melodyRangeInfo, singerRangeInfo;
+    mutable juce::CriticalSection rangeLock;
 
     MatchSlot matchSlot[2];
     std::atomic<int> matchDir { 0 };
