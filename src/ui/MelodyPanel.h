@@ -48,7 +48,7 @@ private:
 
     juce::Label semisLabel, bpmLabel;
 
-    juce::Rectangle<int> dropArea, pickButton, minus, plus, down12, up12, octaveDown, octaveUp,
+    juce::Rectangle<int> dropArea, pickButton, minus, plus, down12, up12, octaveDown, octaveUp, waveArea,
                          keyCell[12], modeMajor, modeMinor, playButton, dragOut, bpmDown, bpmUp;
 
     bool dragOver = false;

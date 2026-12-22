@@ -1357,6 +1357,32 @@ void Processor::renderMelodyNow (int generation)
 
     writeWav (f, copy, rate);
     melWav = f;
+
+    // an envelope of what will play, for the strip under the controls
+    const int buckets = 240;
+    std::vector<float> pk ((size_t) buckets, 0.0f);
+    const int n2 = copy.getNumSamples();
+    if (n2 > 0)
+    {
+        for (int i = 0; i < buckets; ++i)
+        {
+            const int from = (int) ((juce::int64) i * n2 / buckets);
+            const int to = juce::jmax (from + 1, (int) ((juce::int64) (i + 1) * n2 / buckets));
+            float peak = 0.0f;
+            for (int ch = 0; ch < copy.getNumChannels(); ++ch)
+                peak = juce::jmax (peak, copy.getMagnitude (ch, from, to - from));
+            pk[(size_t) i] = peak;
+        }
+
+        const float loudest = *std::max_element (pk.begin(), pk.end());
+        if (loudest > 0.0f)
+            for (auto& v : pk) v /= loudest;
+    }
+
+    {
+        const juce::ScopedLock sl (melLock);
+        melPeaks = std::move (pk);
+    }
 }
 
 juce::File Processor::melodyWavFile()

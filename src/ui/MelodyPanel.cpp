@@ -96,6 +96,8 @@ void MelodyPanel::resized()
     a.removeFromTop (rowGap);
 
     auto tempo = a.removeFromTop (tempoH);
+    a.removeFromTop (rowGap);
+    waveArea = a;
     dragOut = tempo.removeFromRight (110);
     tempo.removeFromRight (8);
     playButton = tempo.removeFromRight (86);
@@ -238,6 +240,40 @@ void MelodyPanel::paint (juce::Graphics& g)
     button (play, proc.melodyPlaying() ? juce::String (u8"\u25a0") : juce::String (u8"\u25b6"),
             hover == 7, proc.melodyPlaying());
     button (out, ar (u8"اسحب للبرنامج"), hover == 8, false);
+
+    // ---- what will play, and where the playhead is ----
+    if (! waveArea.isEmpty())
+    {
+        g.setColour (t.panel);
+        g.fillRoundedRectangle (waveArea.toFloat(), 8.0f);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (waveArea.toFloat().reduced (0.5f), 8.0f, 1.0f);
+
+        auto inner = waveArea.reduced (10, 10);
+        const auto& pk = proc.melodyPeaks();
+        const int mid = inner.getCentreY();
+
+        for (size_t i = 0; i < pk.size(); ++i)
+        {
+            const int x = inner.getX() + (int) ((juce::int64) i * inner.getWidth() / (juce::int64) pk.size());
+            const int h = juce::jmax (1, (int) (pk[i] * inner.getHeight() * 0.5f));
+            g.setColour (t.wave[0]);
+            g.fillRect (x, mid - h, juce::jmax (1, inner.getWidth() / (int) juce::jmax ((size_t) 1, pk.size()) - 1), h * 2);
+        }
+
+        const double seconds = proc.melodySeconds();
+        if (seconds > 0.0)
+        {
+            const double at = proc.melodyPlayPosition();
+            const int x = inner.getX() + (int) (inner.getWidth() * juce::jlimit (0.0, 1.0, at / seconds));
+            g.setColour (t.accent);
+            g.fillRect (x, inner.getY(), 2, inner.getHeight());
+
+            text (g, juce::String (at, 1) + " / " + juce::String (seconds, 1) + " s",
+                  waveArea.reduced (14, 4).removeFromBottom (16), 11.0f, t.textMute,
+                  juce::Justification::bottomLeft);
+        }
+    }
 }
 
 void MelodyPanel::mouseMove (const juce::MouseEvent& e)

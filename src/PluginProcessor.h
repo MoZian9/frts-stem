@@ -167,6 +167,7 @@ public:
     void   setMelodyBpm (double bpm);                   // typed or nudged
 
     bool melodyRendering() const { return melRendering.load(); }
+    const std::vector<float>& melodyPeaks() const { return melPeaks; }
     juce::File melodyWavFile();                         // the rendered melody, for a drag-out
 
     void   toggleMelodyPlay();
@@ -251,6 +252,7 @@ private:
     std::atomic<bool> melPlaying { false };
     std::atomic<juce::int64> melPlayPos { 0 };
     juce::File melWav;
+    std::vector<float> melPeaks;
     int melWavSemis = 0;
     double melWavBpm = 0.0;
 
