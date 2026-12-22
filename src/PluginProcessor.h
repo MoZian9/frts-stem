@@ -237,6 +237,7 @@ private:
     void renderMelodyNow (int generation);
     void analyseMelodyKey (int generation);
     juce::AudioBuffer<float> melSource, melRendered;
+    double melRate = 44100.0;
     juce::String melName;
     std::atomic<int> melSourceRoot { -1 };
     std::atomic<bool> melSourceMinor { false };
