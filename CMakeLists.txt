@@ -67,6 +67,7 @@ target_sources(FRTSStem PRIVATE
     src/dsp/Separator.cpp
     src/dsp/Transposer.cpp
     src/dsp/Match.cpp
+    src/dsp/Range.cpp
     src/dsp/OrtRuntime.cpp
     src/update/Updater.cpp
     ${FRTS_ED25519})
