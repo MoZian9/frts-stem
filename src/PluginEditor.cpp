@@ -650,13 +650,13 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
         // every stem can be saved as well as dragged, in the same place it is
         // dragged from
-        auto save = inner.removeFromLeft (60).withSizeKeepingCentre (56, 26);
+        auto save = inner.removeFromLeft (44).withSizeKeepingCentre (40, 26);
         saveArea[i] = save;
         g.setColour (t.panel);
         g.fillRoundedRectangle (save.toFloat(), 6.0f);
         g.setColour (t.hair);
         g.drawRoundedRectangle (save.toFloat().reduced (0.5f), 6.0f, 1.0f);
-        text (g, ar (u8"حفظ"), save, 12.0f, t.text, juce::Justification::centred, true);
+        text (g, juce::String::fromUTF8 (u8"\u2193"), save, 14.0f, t.text, juce::Justification::centred, true);
         const bool thisOne = proc.isPlaying() && proc.previewStem() == i;
         g.setColour (thisOne ? t.accent : t.hair);
         g.drawEllipse (play.toFloat().reduced (0.5f), 1.0f);

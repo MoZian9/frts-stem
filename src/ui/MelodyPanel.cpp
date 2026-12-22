@@ -243,8 +243,10 @@ void MelodyPanel::paint (juce::Graphics& g)
 
     button (play, proc.melodyPlaying() ? juce::String (u8"\u25a0") : juce::String (u8"\u25b6"),
             hover == 7, proc.melodyPlaying());
-    button (save, ar (u8"حفظ"), hover == 9, false);
-    button (out, ar (u8"اسحب للبرنامج"), hover == 8, false);
+    // the arrow saves, the chip drags: both are true in a host and in the
+    // standalone, where there is no host to drag into
+    button (save, juce::String::fromUTF8 (u8"\u2193"), hover == 9, false);
+    button (out, ar (u8"اسحب"), hover == 8, false);
 
     // ---- what will play, and where the playhead is ----
     if (! waveArea.isEmpty())
