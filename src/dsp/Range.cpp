@@ -166,6 +166,25 @@ RangeInfo measureRange (const std::vector<std::vector<float>>& in, double rate)
 
     info.lowMidi = (float) low;
     info.highMidi = (float) high;
+
+    // the tessitura: the notes the file spends its time on, weighted by how long
+    // each is held rather than by how often it appears. A song can touch a high
+    // note once and live in the middle for three minutes, and the middle is what
+    // decides whether a singer is comfortable.
+    auto weighted = [&] (double fromShare)
+    {
+        double acc2 = 0.0;
+        for (int i = 0; i < 128; ++i)
+        {
+            acc2 += info.hist[(size_t) i];
+            if (acc2 >= totalWeight * fromShare && info.hist[(size_t) i] > 0.0f)
+                return (float) i;
+        }
+        return (float) high;
+    };
+
+    info.tessituraLow = weighted (0.20);
+    info.tessituraHigh = weighted (0.80);
     info.valid = true;
     return info;
 }
@@ -203,28 +222,40 @@ ShiftFit fitMelodyToVocal (const RangeInfo& vocal, const RangeInfo& melody, floa
     const float width = out.melodyHigh - out.melodyLow;
     const float span = out.vocalHigh - out.vocalLow;
 
-    const float centre = 0.5f * ((out.vocalLow + out.vocalHigh) - (out.melodyLow + out.melodyHigh));
-    out.best = (int) std::lround (centre);
+    // rule one: put the weight of the melody in the middle of his span
+    const float centre = 0.5f * ((out.vocalLow + out.vocalHigh)
+                                 - (melody.tessituraLow + melody.tessituraHigh));
+    out.centreShift = (int) std::lround (centre);
 
-    if (width <= span)
+    // rule two: the highest note stays under his ceiling, with room to spare
+    constexpr float headroom = 3.0f;
+    out.ceilingShift = (int) std::floor (out.vocalHigh - headroom - out.melodyHigh);
+
+    // when they disagree the ceiling rules: a note he cannot reach is a hard
+    // failure, an off-centre weight is a preference
+    out.ceilingWon = out.ceilingShift < out.centreShift;
+    out.best = out.ceilingWon ? out.ceilingShift : out.centreShift;
+
+    out.fits = width <= span;
+
+    if (out.fits)
     {
-        out.fits = true;
         out.lowest  = (int) std::ceil (out.vocalLow - out.melodyLow);
-        out.highest = (int) std::floor (out.vocalHigh - out.melodyHigh);
+        out.highest = out.ceilingShift;
         if (out.lowest > out.highest)
-        {
             out.lowest = out.highest = out.best;
-            out.fits = width <= span;
-        }
+        out.best = std::clamp (out.best, out.lowest, out.highest);
     }
     else
     {
-        // a melody wider than the voice: say so, and give the shift that spills the
-        // least at each end rather than one that clips the top
-        out.fits = false;
+        // a melody wider than the voice: say so, and give the shift that puts its
+        // weight where he can sing most of it, rather than one that clips the top
+        out.best = out.centreShift;
         out.lowest = out.highest = out.best;
     }
 
+    out.tessituraLow = melody.tessituraLow + (float) out.best;
+    out.tessituraHigh = melody.tessituraHigh + (float) out.best;
     return out;
 }
 }

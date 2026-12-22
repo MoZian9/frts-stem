@@ -19,6 +19,8 @@ struct RangeInfo
     int   voicedFrames = 0;
     int   totalFrames = 0;
     double meanConfidence = 0.0; // 0..1, the tracker's own certainty
+    float tessituraLow = 0.0f;   // where the notes it spends its time on sit
+    float tessituraHigh = 0.0f;
     std::array<float, 128> hist {};  // weight per midi note, for drawing
 };
 
@@ -33,11 +35,15 @@ bool rangeIsUnreadable (const RangeInfo&);
 struct ShiftFit
 {
     bool  fits = false;   // does any shift put the melody inside the vocal's span
-    int   best = 0;       // the shift that centres it
+    int   best = 0;       // the shift the two rules agree on
     int   lowest = 0;     // the lowest shift that still fits
     int   highest = 0;    // the highest shift that still fits
+    int   centreShift = 0;   // what the tessitura rule asks for on its own
+    int   ceilingShift = 0;  // what the ceiling rule allows at most
+    bool  ceilingWon = false;  // the two disagreed and the ceiling ruled
     float vocalLow = 0.0f, vocalHigh = 0.0f;    // the span the melody has to land in
     float melodyLow = 0.0f, melodyHigh = 0.0f;  // the melody as it stands
+    float tessituraLow = 0.0f, tessituraHigh = 0.0f;  // after the chosen shift
 };
 
 // margin is the room kept at each end of the vocal's span, in semitones.
