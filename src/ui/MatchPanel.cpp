@@ -79,17 +79,23 @@ void MatchPanel::resized()
     dirA = dirRow.removeFromLeft (170);
     dirRow.removeFromLeft (8);
     dirB = dirRow.removeFromLeft (170);
-    dirRow.removeFromLeft (16);
-    minus = dirRow.removeFromLeft (40);
-    dirRow.removeFromLeft (6);
-    plus  = dirRow.removeFromLeft (40);
+
 
     a.removeFromTop (rowGap);
 
     auto readRow = a.removeFromTop (readH);
-    fitBar = readRow.removeFromRight (320).reduced (0, 10);
-    fitBadge = fitBar.removeFromRight (72);
-    fitBar.removeFromRight (10);
+    fitBar = fitBadge = {};
+
+    // the steppers live inside the box they change, so the control and its value
+    // are one object
+    const int cw = (readRow.getWidth() - rowGap) / 2;
+    auto appliedBox = readRow.removeFromRight (cw);
+    auto steppers = appliedBox.removeFromRight (72).reduced (0, 8);
+    plus = steppers.removeFromRight (32);
+    steppers.removeFromRight (4);
+    minus = steppers.removeFromRight (32);
+    appliedCellArea = appliedBox;
+    needsCellArea = readRow.removeFromLeft (readRow.getWidth() - rowGap);
 
     a.removeFromTop (rowGap);
 
@@ -191,8 +197,6 @@ void MatchPanel::paint (juce::Graphics& g)
 
     button (dirA, ar (u8"الفوكال يتحرك"), moving == Processor::matchVocal, hover == 1);
     button (dirB, ar (u8"الميلودي يتحرك"), moving == Processor::matchMelody, hover == 2);
-    button (minus, "-", false, hover == 3);
-    button (plus, "+", false, hover == 4);
 
     // ---- the two intervals and the number ----
     const bool both = proc.hasMatch (0) && proc.hasMatch (1);
@@ -214,42 +218,12 @@ void MatchPanel::paint (juce::Graphics& g)
         text (g, value, r, 19.0f, valueColour, juce::Justification::centred, true);
     };
 
-    const int cw = (read.getWidth() - 240 - rowGap * 2) / 2;
-    auto needsCell = read.removeFromLeft (cw);
-    read.removeFromLeft (rowGap);
-    auto appliedCell = read.removeFromLeft (cw);
-    read.removeFromLeft (rowGap);
-
-    cell (needsCell, ar (u8"محتاج"), both ? signedNumber (needs) : "-", both ? t.text : t.textDim);
-    cell (appliedCell, ar (u8"المطبق"), signedNumber (applied),
+    cell (needsCellArea, ar (u8"محتاج"), both ? signedNumber (needs) : "-", both ? t.text : t.textDim);
+    cell (appliedCellArea, ar (u8"المطبق"), signedNumber (applied),
           applied == needs && both ? t.accent : t.text);
 
-    auto bar = fitBar;
-    g.setColour (t.panel);
-    g.fillRoundedRectangle (bar.toFloat(), 8.0f);
-    g.setColour (t.hair);
-    g.drawRoundedRectangle (bar.toFloat().reduced (0.5f), 8.0f, 1.0f);
-
-    auto track = bar.reduced (12, 0).withSizeKeepingCentre (bar.getWidth() - 24, 10);
-    g.setColour (t.panelAlt);
-    g.fillRoundedRectangle (track.toFloat(), 5.0f);
-
-    const double fit = both ? proc.matchFit() : 0.0;
-
-    // No colour bands. The number was tested against pairs whose answer was known
-    // before it was measured, and it could not tell a pair that fits from two modes
-    // on one tonic: the clash scored above every genuine fit. A green bar there
-    // would be a lie, so the bar carries the number and nothing else.
-    const juce::Colour band = t.textMute;
-
-    if (both && fit > 0.0)
-    {
-        g.setColour (band);
-        g.fillRoundedRectangle (track.toFloat().withWidth ((float) track.getWidth() * (float) (fit / 100.0)), 5.0f);
-    }
-
-    text (g, both ? juce::String (fit, 0) : juce::String ("-"), bar.reduced (12, 0).removeFromTop (24),
-          13.0f, t.textMute, juce::Justification::centred);
+    button (minus, "-", false, hover == 3);
+    button (plus, "+", false, hover == 4);
 
     // ---- the two waveforms ----
     for (int s = 0; s < 2; ++s)
