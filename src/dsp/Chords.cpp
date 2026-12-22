@@ -178,9 +178,16 @@ namespace
         return { {0, true}, {3, false}, {5, true}, {7, true}, {8, false}, {10, false} };
     }
 
-    std::vector<std::array<double, 12>> makeTemplates (bool withSevenths, int keyRoot, bool keyMinor)
+    struct Template
     {
-        std::vector<std::array<double, 12>> out;
+        std::array<double, 12> v {};
+        int root = 0;
+        int kind = 0;
+    };
+
+    std::vector<Template> makeTemplates (bool withSevenths, int keyRoot, bool keyMinor)
+    {
+        std::vector<Template> out;
 
         std::vector<std::pair<int, bool>> allowed;
         for (int root = 0; root < 12; ++root)
@@ -219,18 +226,18 @@ namespace
                 double norm = std::sqrt (std::inner_product (v.begin(), v.end(), v.begin(), 0.0));
                 for (auto& x : v) x /= norm;
 
-                out.push_back (v);
+                // the root and the kind travel with the template: with a key
+                // constraint there is no longer a fixed stride to divide by
+                out.push_back ({ v, root, kind });
             }
         }
 
         if (out.empty())
-            out.push_back ({});          // never decode over an empty set
+            out.push_back ({ {}, 0, 0 });          // never decode over an empty set
 
         return out;
     }
 
-    int rootOf (int templateIndex) { return templateIndex % 12; }
-    int kindOf (int templateIndex) { return templateIndex / 12; }
     bool isMinorKind (int kind) { return kind == 1 || kind == 3; }
     int seventhOf (int kind) { return kind == 0 || kind == 1 ? 0 : (kind == 2 ? 1 : (kind == 3 ? 2 : 3)); }
 }
@@ -323,16 +330,16 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
         for (int t = 0; t < count; ++t)
         {
             double s = 0.0;
-            for (int p = 0; p < 12; ++p) s += tmpl[(size_t) t][(size_t) p] * mean[(size_t) p];
+            for (int p = 0; p < 12; ++p) s += tmpl[(size_t) t].v[(size_t) p] * mean[(size_t) p];
 
             // the bass names the root, so a template whose root is down there wins
-            const int root = rootOf (t);
+            const int root = tmpl[(size_t) t].root;
             if (options.bass)
                 s += 0.35 * bassBeat[(size_t) b][(size_t) root];
 
             // a seventh only counts if the seventh is actually sounding: without
             // this every plain triad is read as its own maj7
-            const int kind = kindOf (t);
+            const int kind = tmpl[(size_t) t].kind;
             if (kind >= 2)
             {
                 const int pc = (root + (kind == 4 ? 11 : 10)) % 12;
@@ -400,8 +407,8 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
     for (int b = 0; b < beats; ++b)
     {
         const int t = path[(size_t) b];
-        const int root = rootOf (t);
-        const int kind = kindOf (t);
+        const int root = tmpl[(size_t) t].root;
+        const int kind = tmpl[(size_t) t].kind;
         const bool minor = isMinorKind (kind);
         const int seventh = seventhOf (kind);
         const double start = b * beatSeconds;
