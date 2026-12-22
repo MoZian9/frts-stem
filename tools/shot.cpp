@@ -87,9 +87,12 @@ int main (int argc, char** argv)
         // The test line has no detected tempo or key, so the window would show its
         // empty states. These two are set here, deliberately, so the snapshot shows
         // a filled row; they are not a measurement and the report says so.
+        juce::Thread::sleep (1500);
+
+        // after the load has finished, not before it
         proc.setMelodyBpm (96.0);
         proc.setMelodyTargetKey (0, true);
-        juce::Thread::sleep (1200);
+        juce::Thread::sleep (200);
 
         frts::Editor editor (proc);
         editor.setSize (960, 600);

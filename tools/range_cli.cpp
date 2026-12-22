@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -171,6 +172,19 @@ int main (int argc, char** argv)
 
         const auto r = frts::measureRange (audio, rate);
         const double voicedShare = r.totalFrames > 0 ? (double) r.voicedFrames / (double) r.totalFrames : 0.0;
+
+        // the shape of the ends, so a floor can be argued about with numbers
+        {
+            const double total = std::accumulate (r.hist.begin(), r.hist.end(), 0.0);
+            std::printf ("  hist:");
+            for (int i = 0; i < 128; ++i)
+            {
+                const double share = total > 0.0 ? 100.0 * r.hist[(size_t) i] / total : 0.0;
+                if (share >= 0.2)
+                    std::printf (" %s=%.1f%%", noteName ((float) i).c_str(), share);
+            }
+            std::printf ("\n");
+        }
 
         const auto low = noteName (r.lowMidi), high = noteName (r.highMidi);
         const auto wlo = noteName (r.tessituraLow), whi = noteName (r.tessituraHigh);
