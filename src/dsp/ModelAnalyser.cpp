@@ -125,8 +125,23 @@ namespace
             && std::abs (grid - doubled) <= 0.02 * doubled)
             return doubled;
 
+        // The same trap the other way up: a reading at exactly double the truth
+        // while the beat grid is on the right octave.
+        const double halved = winner * 0.5;
+
+        if (winner > 130.0 && halved >= 55.0 && grid > 0.0
+            && std::abs (grid - halved) <= 0.02 * halved)
+            return halved;
+
         return winner;
     }
+
+    // ONNX Runtime takes a wide path on Windows and a UTF-8 one everywhere else
+   #if defined (_WIN32)
+    const wchar_t* ortPath (const juce::String& s) { return s.toWideCharPointer(); }
+   #else
+    const char* ortPath (const juce::String& s) { return s.toRawUTF8(); }
+   #endif
 
     std::once_flag envOnce;
     std::unique_ptr<Ort::Env> env;
@@ -213,9 +228,9 @@ bool analyseWithModels (const juce::AudioBuffer<float>& mix, double sampleRate,
         opts.SetIntraOpNumThreads (1);
         opts.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
 
-        Ort::Session melSession (e, melPath.getFullPathName().toWideCharPointer(), opts);
-        Ort::Session beatSession (e, beatPath.getFullPathName().toWideCharPointer(), opts);
-        Ort::Session keySession (e, keyPath.getFullPathName().toWideCharPointer(), opts);
+        Ort::Session melSession (e, ortPath (melPath.getFullPathName()), opts);
+        Ort::Session beatSession (e, ortPath (beatPath.getFullPathName()), opts);
+        Ort::Session keySession (e, ortPath (keyPath.getFullPathName()), opts);
 
         int len = 0;
         auto audio = toModelRateMono (mix, sampleRate, len);
