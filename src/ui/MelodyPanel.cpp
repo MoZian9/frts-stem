@@ -100,6 +100,8 @@ void MelodyPanel::resized()
     waveArea = a;
     dragOut = tempo.removeFromRight (110);
     tempo.removeFromRight (8);
+    saveButton = tempo.removeFromRight (64);
+    tempo.removeFromRight (8);
     playButton = tempo.removeFromRight (86);
     tempo.removeFromRight (16);
     bpmDown = tempo.removeFromLeft (40);
@@ -201,14 +203,16 @@ void MelodyPanel::paint (juce::Graphics& g)
               on ? juce::Colours::white : t.text, juce::Justification::centred, false);
     }
 
-    button (majorCell, ar (u8"كبير"), false, ! proc.melodyTargetMinor() && targetRoot >= 0);
-    button (minorCell, ar (u8"صغير"), false, proc.melodyTargetMinor() && targetRoot >= 0);
+    button (majorCell, "major", false, ! proc.melodyTargetMinor() && targetRoot >= 0);
+    button (minorCell, "minor", false, proc.melodyTargetMinor() && targetRoot >= 0);
 
     a.removeFromTop (rowGap);
 
     // ---- tempo ----
     auto tempo = a.removeFromTop (tempoH);
     auto out = tempo.removeFromRight (110);
+    tempo.removeFromRight (8);
+    auto save = tempo.removeFromRight (64);
     tempo.removeFromRight (8);
     auto play = tempo.removeFromRight (86);
     tempo.removeFromRight (16);
@@ -239,6 +243,7 @@ void MelodyPanel::paint (juce::Graphics& g)
 
     button (play, proc.melodyPlaying() ? juce::String (u8"\u25a0") : juce::String (u8"\u25b6"),
             hover == 7, proc.melodyPlaying());
+    button (save, ar (u8"حفظ"), hover == 9, false);
     button (out, ar (u8"اسحب للبرنامج"), hover == 8, false);
 
     // ---- what will play, and where the playhead is ----
@@ -288,6 +293,7 @@ void MelodyPanel::mouseMove (const juce::MouseEvent& e)
     else if (bpmUp.contains (p)) h = 6;
     else if (playButton.contains (p)) h = 7;
     else if (dragOut.contains (p)) h = 8;
+    else if (saveButton.contains (p)) h = 9;
 
     int k = -1;
     for (int i = 0; i < 12; ++i)
@@ -315,6 +321,7 @@ void MelodyPanel::mouseDown (const juce::MouseEvent& e)
     if (pickButton.contains (p)) { openChooser(); return; }
     if (playButton.contains (p)) { proc.toggleMelodyPlay(); repaint(); return; }
     if (dragOut.contains (p)) { startDragOut(); return; }
+    if (saveButton.contains (p)) { saveToDisk(); return; }
 
     if (minus.contains (p)) { nudge (-1); return; }
     if (plus.contains (p)) { nudge (1); return; }
@@ -384,6 +391,33 @@ void MelodyPanel::startDragOut()
     const auto f = proc.melodyWavFile();
     if (f.existsAsFile())
         juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, true, this);
+}
+
+void MelodyPanel::saveToDisk()
+{
+    if (! proc.hasMelody())
+        return;
+
+    const auto suggested = juce::File::getSpecialLocation (juce::File::userMusicDirectory)
+                               .getChildFile (proc.melodyFileName());
+
+    saver = std::make_unique<juce::FileChooser> (juce::String::fromUTF8 (u8"\u062d\u0641\u0638 \u0627\u0644\u0645\u064a\u0644\u0648\u062f\u064a"),
+                                                 suggested, "*.wav");
+
+    saver->launchAsync (juce::FileBrowserComponent::saveMode
+                        | juce::FileBrowserComponent::canSelectFiles
+                        | juce::FileBrowserComponent::warnAboutOverwriting,
+                        [this] (const juce::FileChooser& fc)
+                        {
+                            auto f = fc.getResult();
+                            if (f == juce::File())
+                                return;
+
+                            if (! f.hasFileExtension ("wav"))
+                                f = f.withFileExtension ("wav");
+
+                            proc.saveMelodyTo (f);
+                        });
 }
 
 bool MelodyPanel::isInterestedInFileDrag (const juce::StringArray& files)

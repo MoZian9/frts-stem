@@ -1346,8 +1346,13 @@ void Processor::renderMelodyNow (int generation)
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("FRTS Stem");
     dir.createDirectory();
 
-    const auto base = juce::File::createLegalFileName (melName.upToLastOccurrenceOf (".", false, false));
-    auto f = dir.getChildFile ((base.isEmpty() ? juce::String ("melody") : base) + "_melody.wav");
+    // the name carries where it ended up, so two versions of the same melody do
+    // not land on the same name in his folder
+    const int root = melodyTargetRoot();
+    const juce::String state = (root >= 0 ? juce::String (keyName (root, melodyTargetMinor())) : juce::String ("-"))
+                               + (melodyTargetMinor() ? "min" : "maj")
+                               + "_" + juce::String (melTargetBpm.load() > 0.0 ? melTargetBpm.load() : melSourceBpm.load(), 1) + "bpm";
+    auto f = dir.getChildFile (melodyFileName());
 
     juce::AudioBuffer<float> copy;
     {
@@ -1357,6 +1362,7 @@ void Processor::renderMelodyNow (int generation)
 
     writeWav (f, copy, rate);
     melWav = f;
+    melWavState = state;
 
     // an envelope of what will play, for the strip under the controls
     const int buckets = 240;
@@ -1385,9 +1391,25 @@ void Processor::renderMelodyNow (int generation)
     }
 }
 
+juce::String Processor::melodyFileName() const
+{
+    const auto base = juce::File::createLegalFileName (melName.upToLastOccurrenceOf (".", false, false));
+    const int root = melodyTargetRoot();
+
+    const juce::String state = (root >= 0 ? juce::String (keyName (root, melodyTargetMinor())) : juce::String ("-"))
+                               + (melodyTargetMinor() ? "min" : "maj")
+                               + "_" + juce::String (melTargetBpm.load() > 0.0 ? melTargetBpm.load() : melSourceBpm.load(), 1) + "bpm";
+
+    return (base.isEmpty() ? juce::String ("melody") : base) + "_" + state + ".wav";
+}
+
 juce::File Processor::melodyWavFile()
 {
-    if (! melWav.existsAsFile())
+    // every change of key or tempo is a different file: a drag-out after a change
+    // must never hand the host the previous one
+    const auto want = melodyFileName();
+
+    if (! melWav.existsAsFile() || melWavState != want || melWav.getFileName() != want)
     {
         if (melWorker && melWorker->joinable())
             melWorker->join();
@@ -1396,6 +1418,15 @@ juce::File Processor::melodyWavFile()
     }
 
     return melWav;
+}
+
+bool Processor::saveMelodyTo (const juce::File& dest)
+{
+    const auto made = melodyWavFile();
+    if (! made.existsAsFile() || dest.getFullPathName().isEmpty())
+        return false;
+
+    return made.copyFileTo (dest);
 }
 
 void Processor::toggleMelodyPlay()

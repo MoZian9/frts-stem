@@ -169,6 +169,8 @@ public:
     bool melodyRendering() const { return melRendering.load(); }
     const std::vector<float>& melodyPeaks() const { return melPeaks; }
     juce::File melodyWavFile();                         // the rendered melody, for a drag-out
+    bool saveMelodyTo (const juce::File& dest);         // the same file, kept where he wants it
+    juce::String melodyFileName() const;                // name + key + tempo, so two versions differ
 
     void   toggleMelodyPlay();
     bool   melodyPlaying() const { return melPlaying.load(); }
@@ -252,6 +254,7 @@ private:
     std::atomic<bool> melPlaying { false };
     std::atomic<juce::int64> melPlayPos { 0 };
     juce::File melWav;
+    juce::String melWavState;          // the key and tempo melWav was written for
     std::vector<float> melPeaks;
     int melWavSemis = 0;
     double melWavBpm = 0.0;

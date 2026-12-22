@@ -36,6 +36,7 @@ private:
     Theme theme() const;
     void openChooser();
     void startDragOut();
+    void saveToDisk();
     void nudge (int semitones);
     void nudgeBpm (double delta);
     static void text (juce::Graphics&, const juce::String&, juce::Rectangle<int>, float,
@@ -45,10 +46,11 @@ private:
     Processor& proc;
     juce::FileChooser chooser { juce::String::fromUTF8 (u8"\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0644\u0641 \u0635\u0648\u062a\u064a"),
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
+    std::unique_ptr<juce::FileChooser> saver;
 
     juce::Label semisLabel, bpmLabel;
 
-    juce::Rectangle<int> dropArea, pickButton, minus, plus, down12, up12, octaveDown, octaveUp, waveArea,
+    juce::Rectangle<int> dropArea, pickButton, minus, plus, down12, up12, octaveDown, octaveUp, waveArea, saveButton,
                          keyCell[12], modeMajor, modeMinor, playButton, dragOut, bpmDown, bpmUp;
 
     bool dragOver = false;
