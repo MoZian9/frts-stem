@@ -11,11 +11,13 @@ namespace
     constexpr int dropH = 66;
     constexpr int stemRowH = 34;
     constexpr int rangeH = 48;
+    constexpr int statusH = 18;
     constexpr int keyH = 48;
     constexpr int cellsH = 30;
     constexpr int tempoH = 48;
 
     juce::String ar (const char* utf8) { return juce::String::fromUTF8 (utf8); }
+    juce::String arrow() { return juce::String::fromUTF8 (u8"\u2192"); }
     juce::String signedNumber (int v) { return (v > 0 ? "+" : "") + juce::String (v); }
 }
 
@@ -26,8 +28,12 @@ MelodyPanel::MelodyPanel (Processor& p) : proc (p)
     semisLabel.setFont (juce::Font (22.0f, juce::Font::bold));
     semisLabel.onTextChange = [this]
     {
-        proc.setMelodySemitones (semisLabel.getText().getIntValue());
-        repaint();
+        const int v = semisLabel.getText().getIntValue();
+        proc.setMelodySemitones (v);
+
+        const auto key = keyText();
+        setStatus ("Typed " + juce::String (v) + (std::abs (v) == 1 ? " semitone" : " semitones")
+                   + (key.isNotEmpty() ? " " + arrow() + " " + key : juce::String()));
     };
     addAndMakeVisible (semisLabel);
 
@@ -129,6 +135,9 @@ void MelodyPanel::resized()
     octGroup.removeFromLeft (4);
     up12 = octGroup.removeFromLeft (btnW);
     octaveDown = octaveUp = {};
+
+    a.removeFromTop (6);
+    statusArea = a.removeFromTop (statusH);
 
     a.removeFromTop (rowGap);
 
@@ -278,6 +287,15 @@ void MelodyPanel::paint (juce::Graphics& g)
     unitWord (minus, plus, "st");
     unitWord (toneDown, toneUp, "tone");
     unitWord (down12, up12, "oct");
+
+    a.removeFromTop (6);
+
+    // ---- the line that says what the last change did ----
+    {
+        auto line = a.removeFromTop (statusH);
+        if (status.isNotEmpty())
+            text (g, status, line, 12.5f, t.textDim, juce::Justification::centredLeft);
+    }
 
     a.removeFromTop (rowGap);
 
@@ -436,6 +454,22 @@ void MelodyPanel::paintStemRow (juce::Graphics& g, juce::Rectangle<int> r)
     text (g, msg, r, 12.5f, t.textDim, juce::Justification::centredLeft);
 }
 
+juce::String MelodyPanel::keyText() const
+{
+    const int root = proc.melodyTargetRoot();
+    if (root < 0)
+        return {};
+
+    return juce::String (keyName (root, proc.melodyTargetMinor()))
+           + (proc.melodyTargetMinor() ? " minor" : " major");
+}
+
+void MelodyPanel::setStatus (const juce::String& s)
+{
+    status = s;
+    repaint();
+}
+
 void MelodyPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
 {
     const auto t = theme();
@@ -571,7 +605,12 @@ void MelodyPanel::mouseDown (const juce::MouseEvent& e)
     {
         const int root = proc.melodyTargetRoot();
         if (root >= 0)
+        {
             proc.setMelodyTargetKey (root, modeMinor.contains (p));
+            const auto key = keyText();
+            if (key.isNotEmpty())
+                setStatus ("Key set to " + key);
+        }
         repaint();
         return;
     }
@@ -580,6 +619,9 @@ void MelodyPanel::mouseDown (const juce::MouseEvent& e)
         if (keyCell[i].contains (p))
         {
             proc.setMelodyTargetKey (i, proc.melodyTargetMinor());
+            const auto key = keyText();
+            if (key.isNotEmpty())
+                setStatus ("Key set to " + key);
             repaint();
             return;
         }
@@ -591,7 +633,18 @@ void MelodyPanel::nudge (int semitones)
         return;
 
     proc.setMelodySemitones (proc.melodySemitones() + semitones);
-    repaint();
+
+    const juce::String dir = semitones > 0 ? "+" : "-";
+    const int amount = std::abs (semitones);
+
+    juce::String what;
+    if (amount == 1)       what = "1 semitone";
+    else if (amount == 2)  what = "2 semitones (tone)";
+    else if (amount == 12) what = "12 (octave)";
+    else                   what = juce::String (amount) + " semitones";
+
+    const auto key = keyText();
+    setStatus (dir + what + (key.isNotEmpty() ? " " + arrow() + " " + key : juce::String()));
 }
 
 void MelodyPanel::nudgeBpm (double delta)

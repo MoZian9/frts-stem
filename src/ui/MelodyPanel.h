@@ -40,6 +40,8 @@ private:
     void nudge (int semitones);
     void paintStemRow (juce::Graphics&, juce::Rectangle<int>);
     void paintRange (juce::Graphics&, juce::Rectangle<int>);
+    juce::String keyText() const;
+    void setStatus (const juce::String&);
     void nudgeBpm (double delta);
     static void text (juce::Graphics&, const juce::String&, juce::Rectangle<int>, float,
                       juce::Colour, juce::Justification = juce::Justification::centred,
@@ -52,7 +54,8 @@ private:
 
     juce::Label semisLabel, bpmLabel;
 
-    juce::Rectangle<int> rangeStrip, bpmSourceArea, toneDown, toneUp;
+    juce::Rectangle<int> rangeStrip, bpmSourceArea, toneDown, toneUp, statusArea;
+    juce::String status;
     juce::Rectangle<int> stemChip[StemSeparator::numStems], stemNote;
     juce::Rectangle<int> dropArea, pickButton, minus, plus, down12, up12, octaveDown, octaveUp, waveArea, saveButton,
                          keyCell[12], modeMajor, modeMinor, playButton, dragOut, bpmDown, bpmUp;
