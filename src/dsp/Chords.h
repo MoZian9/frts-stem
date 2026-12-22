@@ -25,9 +25,20 @@ struct ChordSegment
 
 // `channels` is planar. Returns the chords in order, with their spans. An empty
 // result means nothing harmonic was found, not that the audio was silent.
+// Every stage can be switched off so a change can be measured on its own rather
+// than judged as a bundle.
+struct ChordOptions
+{
+    bool sevenths = true;
+    bool bass = true;
+    bool tuning = true;
+    bool median = true;
+};
+
 std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& channels,
                                         double sampleRate,
-                                        double bpm);
+                                        double bpm,
+                                        ChordOptions options = {});
 
 const char* chordRootName (int root);   // "C", "F#", ...
 }

@@ -183,6 +183,7 @@ def main():
     parser.add_argument('--tracks', type=int, default=6)
     parser.add_argument('--tool', required=True)
     parser.add_argument('--record', default='4603870')
+    parser.add_argument('--variants', default='all,triads,nobass,notuning,nomedian,plain')
     args = parser.parse_args()
 
     if not Path(args.zip).exists():
@@ -230,82 +231,103 @@ def main():
             print('  ' + str(p.relative_to(work)))
         raise SystemExit('no mixture file in the archive')
 
-    hits = total = 0
-    covered = 0
-    per_track = []
+    variants = [v.strip() for v in args.variants.split(',') if v.strip()]
+    results = {}
 
-    for mix in mixes[:args.tracks]:
-        midis = sorted(mix.parent.rglob('*.mid'))
-        midis.sort(key=lambda p: (p.stem.lower() != 'all_src', str(p)))
-        if not midis:
-            print('skip', mix.parent.name, '(no MIDI)')
-            continue
+    for variant in variants:
+        hits = total = 0
+        per_track = []
 
-        quarter_seconds, notes = parse_midi(midis[0])
-        if not notes or quarter_seconds <= 0:
-            continue
-
-        bpm = max(40.0, min(240.0, 60.0 / quarter_seconds))
-
-        length = max(e for _, e, _ in notes)
-        beats = int(length * bpm / 60.0)
-        if beats < 8:
-            continue
-
-        truth = label_beats(notes, bpm, beats)
-
-        out = subprocess.run([args.tool, str(mix), '%.3f' % bpm],
-                             capture_output=True, text=True)
-        if out.returncode != 0:
-            raise SystemExit('%s failed: %s' % (args.tool, out.stderr))
-
-        got = []
-        for line in out.stdout.strip().splitlines():
-            name, a, b = line.split()
-            got.append((name, float(a), float(b)))
-
-        def core(name):
-            # the labels come from the MIDI as triads, so a seventh the detector
-            # adds is scored on its triad core rather than as a wrong chord
-            for suffix in ('maj7', 'm7', '7'):
-                if name.endswith(suffix):
-                    return name[:-len(suffix)]
-            return name
-
-        def at(segments, t):
-            for name, a, b in segments:
-                if a <= t < b:
-                    return name
-            return '?'
-
-        beat_s = 60.0 / bpm
-        ok = seen = 0
-        for b in range(beats):
-            want = truth[b]
-            if want is None:
+        for mix in mixes[:args.tracks]:
+            midis = sorted(mix.parent.rglob('*.mid'))
+            midis.sort(key=lambda p: (p.stem.lower() != 'all_src', str(p)))
+            if not midis:
                 continue
-            seen += 1
-            if core(at(got, b * beat_s)) == label_name(*want):
-                ok += 1
 
-        hits += ok
-        total += seen
-        covered += seen
-        per_track.append((mix.parent.name, ok, seen, bpm))
-        print('%-28s %3d/%-3d beats  %.1f bpm' % (mix.parent.name[:28], ok, seen, bpm))
+            quarter_seconds, notes = parse_midi(midis[0])
+            if not notes or quarter_seconds <= 0:
+                continue
+
+            bpm = max(40.0, min(240.0, 60.0 / quarter_seconds))
+            length = max(e for _, e, _ in notes)
+            beats = int(length * bpm / 60.0)
+            if beats < 8:
+                continue
+
+            truth = label_beats(notes, bpm, beats)
+
+            out = subprocess.run([args.tool, str(mix), '%.3f' % bpm, variant],
+                                 capture_output=True, text=True)
+            if out.returncode != 0:
+                raise SystemExit('%s failed: %s' % (args.tool, out.stderr))
+
+            got = []
+            for line in out.stdout.strip().splitlines():
+                parts = line.split()
+                if len(parts) == 3:
+                    got.append((parts[0], float(parts[1]), float(parts[2])))
+
+            def core(name):
+                for suffix in ('maj7', 'm7', '7'):
+                    if name.endswith(suffix):
+                        return name[:-len(suffix)]
+                return name
+
+            def at(segments, t):
+                for name, a, b in segments:
+                    if a <= t < b:
+                        return name
+                return '?'
+
+            beat_s = 60.0 / bpm
+            ok = seen = 0
+            for b in range(beats):
+                want = truth[b]
+                if want is None:
+                    continue
+                seen += 1
+                if core(at(got, b * beat_s)) == label_name(*want):
+                    ok += 1
+
+            hits += ok
+            total += seen
+            per_track.append((mix.parent.name, ok, seen, bpm))
+
+        if total:
+            results[variant] = (hits, total, per_track)
+
+    if not results:
+        raise SystemExit('nothing was scored')
+
+    print()
+    print('| variant | correct | beats | accuracy |')
+    print('|---|---|---|---|')
+    for variant, (hits, total, _) in results.items():
+        print('| %s | %d | %d | %.1f%% |' % (variant, hits, total, 100.0 * hits / total))
+
+    print()
+    print('per track, best variant:')
+    best = max(results.items(), key=lambda kv: kv[1][0] / kv[1][1])
+    for name, ok, seen, bpm in best[1][2]:
+        print('  %-24s %3d/%-3d  %.1f bpm' % (name[:24], ok, seen, bpm))
+
+    hits, total, _ = best[1]
 
     if total == 0:
         raise SystemExit('no scored beats: the archive layout was not what this expected')
 
     print()
-    print('chords correct on %d of %d beats with a clear triad: %.1f%%'
-          % (hits, total, 100.0 * hits / total))
+    print('best variant %s: %d of %d beats with a clear triad, %.1f%%'
+          % (best[0], hits, total, 100.0 * hits / total))
 
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as h:
             h.write('\n### Chord accuracy (Slakh, labels from MIDI)\n\n')
-            h.write('| track | correct | beats | bpm |\n|---|---|---|---|\n')
-            for name, ok, seen, bpm in per_track:
+            h.write('| variant | correct | beats | accuracy |\n|---|---|---|---|\n')
+            for variant, (hv, tv, _) in results.items():
+                h.write('| %s | %d | %d | %.1f%% |\n' % (variant, hv, tv, 100.0 * hv / tv))
+            h.write('\n| track | correct | beats | bpm |\n|---|---|---|---|\n')
+            for name, ok, seen, bpm in best[1][2]:
                 h.write('| %s | %d | %d | %.1f |\n' % (name, ok, seen, bpm))
             h.write('\n**%d of %d beats with a clear triad: %.1f%%**\n'
                     % (hits, total, 100.0 * hits / total))

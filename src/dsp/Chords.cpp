@@ -168,11 +168,11 @@ namespace
         return frames;
     }
 
-    std::vector<std::array<double, 12>> makeTemplates()
+    std::vector<std::array<double, 12>> makeTemplates (bool withSevenths)
     {
         std::vector<std::array<double, 12>> out;
 
-        for (int kind = 0; kind < kinds; ++kind)
+        for (int kind = 0; kind < (withSevenths ? kinds : 2); ++kind)
         {
             for (int root = 0; root < 12; ++root)
             {
@@ -211,7 +211,8 @@ const char* chordRootName (int root)
 
 std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& channels,
                                         double sampleRate,
-                                        double bpm)
+                                        double bpm,
+                                        ChordOptions options)
 {
     if (channels.empty() || channels[0].empty() || sampleRate <= 0.0)
         return {};
@@ -222,7 +223,7 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
         for (size_t i = 0; i < mono.size() && i < channels[1].size(); ++i)
             mono[i] = 0.5f * (mono[i] + channels[1][i]);
 
-    const double tuning = estimateTuning (mono, sampleRate);
+    const double tuning = options.tuning ? estimateTuning (mono, sampleRate) : 0.0;
     auto frames = chroma (mono, sampleRate, tuning);
     if (frames.empty())
         return {};
@@ -241,7 +242,8 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
     if (beats <= 0)
         return {};
 
-    const auto tmpl = makeTemplates();
+    const auto tmpl = makeTemplates (options.sevenths);
+    const int count = (int) tmpl.size();
 
     // one profile per beat, then a median over three beats so a single blurred
     // beat cannot pull the reading off
@@ -273,27 +275,28 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
         }
     }
 
-    std::vector<std::array<double, templates>> obs ((size_t) beats);
+    std::vector<std::vector<double>> obs ((size_t) beats, std::vector<double> ((size_t) count, 0.0));
     for (int b = 0; b < beats; ++b)
     {
         std::array<double, 12> mean {};
         mean.fill (0.0);
 
-        for (int k = -1; k <= 1; ++k)
+        for (int k = options.median ? -1 : 0; k <= (options.median ? 1 : 0); ++k)
         {
             const int at = b + k;
             if (at < 0 || at >= beats) continue;
             for (int p = 0; p < 12; ++p) mean[(size_t) p] += perBeat[(size_t) at][(size_t) p] / 3.0;
         }
 
-        for (int t = 0; t < templates; ++t)
+        for (int t = 0; t < count; ++t)
         {
             double s = 0.0;
             for (int p = 0; p < 12; ++p) s += tmpl[(size_t) t][(size_t) p] * mean[(size_t) p];
 
             // the bass names the root, so a template whose root is down there wins
             const int root = rootOf (t);
-            s += 0.35 * bassBeat[(size_t) b][(size_t) root];
+            if (options.bass)
+                s += 0.35 * bassBeat[(size_t) b][(size_t) root];
 
             // a seventh only counts if the seventh is actually sounding: without
             // this every plain triad is read as its own maj7
@@ -309,10 +312,10 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
 
         // centre and scale it, so one beat's scores are in units of "how much
         // better than the average chord this one fits", whatever the frame energy
-        const double avg = std::accumulate (obs[(size_t) b].begin(), obs[(size_t) b].end(), 0.0) / templates;
+        const double avg = std::accumulate (obs[(size_t) b].begin(), obs[(size_t) b].end(), 0.0) / count;
         double var = 0.0;
         for (const auto v : obs[(size_t) b]) var += (v - avg) * (v - avg);
-        const double sd = std::sqrt (var / templates);
+        const double sd = std::sqrt (var / count);
 
         for (auto& v : obs[(size_t) b])
             v = sd > 1e-9 ? (v - avg) / sd : 0.0;
@@ -325,17 +328,17 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
     const double logSelf = 0.0;
     const double logMove = -movePenalty;
 
-    std::vector<std::array<double, templates>> score ((size_t) beats);
-    std::vector<std::array<int, templates>> back ((size_t) beats);
+    std::vector<std::vector<double>> score ((size_t) beats, std::vector<double> ((size_t) count, 0.0));
+    std::vector<std::vector<int>> back ((size_t) beats, std::vector<int> ((size_t) count, 0));
 
-    for (int t = 0; t < templates; ++t) score[0][(size_t) t] = obs[0][(size_t) t];
+    for (int t = 0; t < count; ++t) score[0][(size_t) t] = obs[0][(size_t) t];
 
     for (int b = 1; b < beats; ++b)
     {
         const auto& prev = score[(size_t) (b - 1)];
         const int best = (int) (std::max_element (prev.begin(), prev.end()) - prev.begin());
 
-        for (int t = 0; t < templates; ++t)
+        for (int t = 0; t < count; ++t)
         {
             const double stay = prev[(size_t) t] + logSelf;
             const double move = prev[(size_t) best] + logMove;

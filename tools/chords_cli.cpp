@@ -138,7 +138,16 @@ int main (int argc, char** argv)
     }
 
     const double bpm = std::atof (argv[2]);
-    for (const auto& c : frts::detectChords (wav.channels, wav.rate, bpm))
+
+    frts::ChordOptions options;
+    const char* variant = argc > 3 ? argv[3] : "all";
+    if (std::strcmp (variant, "triads") == 0) options.sevenths = false;
+    if (std::strcmp (variant, "nobass") == 0) options.bass = false;
+    if (std::strcmp (variant, "notuning") == 0) options.tuning = false;
+    if (std::strcmp (variant, "nomedian") == 0) options.median = false;
+    if (std::strcmp (variant, "plain") == 0) { options.sevenths = false; options.bass = false; options.tuning = false; options.median = false; }
+
+    for (const auto& c : frts::detectChords (wav.channels, wav.rate, bpm, options))
     {
         const char* seventh = c.seventh == 1 ? "7" : (c.seventh == 2 ? "m7" : (c.seventh == 3 ? "maj7" : ""));
         std::printf ("%s%s%s %.3f %.3f\n", frts::chordRootName (c.root),
