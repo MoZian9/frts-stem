@@ -28,7 +28,10 @@ juce_add_plugin(FRTSStem
     BUNDLE_ID "com.frtsaudiolabs.bimbostem"
     PLUGIN_MANUFACTURER_CODE Frts
     PLUGIN_CODE Fstm
-    FORMATS VST3
+    # the same engine and the same window ship two ways: the module for a host,
+    # and an application for a machine with no host. JUCE's standalone wrapper
+    # hosts this very processor and editor, so the two cannot drift apart.
+    FORMATS VST3 Standalone
     PRODUCT_NAME "Bimbo Stem"
     VERSION ${FRTS_BUILD_VERSION}
     IS_SYNTH FALSE
