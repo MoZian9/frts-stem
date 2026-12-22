@@ -6,6 +6,7 @@
 
 #include "dsp/Range.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
