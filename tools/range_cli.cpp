@@ -28,10 +28,13 @@ namespace
             return false;
         }
 
-        int channels = 0, bits = 0;
+        int channels = 0, bits = 0, format = 0;
         rate = 0.0;
-        std::vector<float> data;
+        long dataOffset = -1;
+        std::uint32_t dataSize = 0;
 
+        // every chunk is walked before anything is decoded: a writer is free to put
+        // a LIST or a fact chunk before the data, and one that does must still read
         while (true)
         {
             char id[4] {};
@@ -39,66 +42,111 @@ namespace
             if (std::fread (id, 1, 4, f) != 4 || std::fread (&size, 4, 1, f) != 1)
                 break;
 
+            const long body = std::ftell (f);
+
             if (std::memcmp (id, "fmt ", 4) == 0)
             {
-                std::uint16_t format = 0, chans = 0, blockAlign = 0;
-                std::uint32_t sr = 0;
-                std::uint16_t bps = 0;
-                if (std::fread (&format, 2, 1, f) != 1 || std::fread (&chans, 2, 1, f) != 1
-                    || std::fread (&sr, 4, 1, f) != 1 || std::fread (&blockAlign, 2, 1, f) != 1
-                    || std::fread (&bps, 2, 1, f) != 1)
-                    break;
-
-                channels = chans;
-                bits = bps;
-                rate = (double) sr;
-
-                if (size > 16)
-                    std::fseek (f, (long) (size - 16), SEEK_CUR);
+                std::uint16_t fmt = 0, chans = 0, blockAlign = 0, bps = 0;
+                std::uint32_t sr = 0, bytesPerSec = 0;
+                // wFormatTag, nChannels, nSamplesPerSec, nAvgBytesPerSec, nBlockAlign,
+                // wBitsPerSample: the average-bytes field is four bytes and skipping it
+                // shifts every field after it
+                if (std::fread (&fmt, 2, 1, f) == 1 && std::fread (&chans, 2, 1, f) == 1
+                    && std::fread (&sr, 4, 1, f) == 1 && std::fread (&bytesPerSec, 4, 1, f) == 1
+                    && std::fread (&blockAlign, 2, 1, f) == 1
+                    && std::fread (&bps, 2, 1, f) == 1)
+                {
+                    format = fmt;
+                    channels = chans;
+                    bits = bps;
+                    rate = (double) sr;
+                }
             }
             else if (std::memcmp (id, "data", 4) == 0)
             {
-                if (channels <= 0 || bits != 16)
+                dataOffset = body;
+                dataSize = size;
+            }
+
+            if (std::fseek (f, body + (long) size + (long) (size & 1), SEEK_SET) != 0)
+                break;
+        }
+
+        if (dataOffset < 0 || channels <= 0 || bits <= 0 || rate <= 0.0)
+        {
+            std::fclose (f);
+            return false;
+        }
+
+        const int bytesPerSample = bits / 8;
+        const std::uint32_t frames = dataSize / (std::uint32_t) (bytesPerSample * channels);
+        if (frames == 0)
+        {
+            std::fclose (f);
+            return false;
+        }
+
+        std::vector<unsigned char> raw ((size_t) dataSize);
+        std::fseek (f, dataOffset, SEEK_SET);
+        const auto got = std::fread (raw.data(), 1, raw.size(), f);
+        std::fclose (f);
+
+        if (got != raw.size())
+            return false;
+
+        out.assign ((size_t) channels, std::vector<float> ((size_t) frames));
+
+        const bool isFloat = format == 3;
+
+        for (std::uint32_t i = 0; i < frames; ++i)
+            for (int c = 0; c < channels; ++c)
+            {
+                const unsigned char* p = &raw[((size_t) i * (size_t) channels + (size_t) c) * (size_t) bytesPerSample];
+                float v = 0.0f;
+
+                if (isFloat && bits == 32)
                 {
-                    std::fclose (f);
+                    float fv = 0.0f;
+                    std::memcpy (&fv, p, 4);
+                    v = fv;
+                }
+                else if (bits == 16)
+                {
+                    std::int16_t sv = 0;
+                    std::memcpy (&sv, p, 2);
+                    v = (float) sv / 32768.0f;
+                }
+                else if (bits == 24)
+                {
+                    const std::int32_t sv = (std::int32_t) ((p[2] << 24) | (p[1] << 16) | (p[0] << 8)) >> 8;
+                    v = (float) sv / 8388608.0f;
+                }
+                else if (bits == 32)
+                {
+                    std::int32_t sv = 0;
+                    std::memcpy (&sv, p, 4);
+                    v = (float) ((double) sv / 2147483648.0);
+                }
+                else
+                {
                     return false;
                 }
 
-                const std::uint32_t frames = size / (std::uint32_t) (2 * channels);
-                data.resize ((size_t) frames * (size_t) channels);
-
-                if (std::fread (data.data(), 2, data.size(), f) != data.size())
-                    break;
-
-                out.assign ((size_t) channels, std::vector<float> ((size_t) frames));
-                for (std::uint32_t i = 0; i < frames; ++i)
-                    for (int c = 0; c < channels; ++c)
-                    {
-                        std::int16_t v = 0;
-                        std::memcpy (&v, &data[(size_t) i * (size_t) channels + (size_t) c], 2);
-                        out[(size_t) c][(size_t) i] = (float) v / 32768.0f;
-                    }
-
-                std::fclose (f);
-                return ! out.empty() && ! out[0].empty();
+                out[(size_t) c][(size_t) i] = v;
             }
-            else
-            {
-                std::fseek (f, (long) size + (long) (size & 1), SEEK_CUR);
-            }
-        }
 
-        std::fclose (f);
-        return false;
+        return ! out.empty() && ! out[0].empty();
     }
 
-    const char* noteName (float midi)
+    // a value, not a pointer into one shared buffer: two calls in one printf would
+    // otherwise both print the second answer
+    std::string noteName (float midi)
     {
         static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
         const int n = (int) std::lround (midi);
-        static char buf[16];
+        char buf[16];
         std::snprintf (buf, sizeof (buf), "%s%d", names[((n % 12) + 12) % 12], n / 12 - 1);
-        return buf;
+        return std::string (buf);
     }
 }
 
@@ -124,10 +172,12 @@ int main (int argc, char** argv)
         const auto r = frts::measureRange (audio, rate);
         const double voicedShare = r.totalFrames > 0 ? (double) r.voicedFrames / (double) r.totalFrames : 0.0;
 
+        const auto low = noteName (r.lowMidi), high = noteName (r.highMidi);
+        const auto wlo = noteName (r.tessituraLow), whi = noteName (r.tessituraHigh);
+
         std::printf ("%-40s %s low %s (%.0f) high %s (%.0f) weight %s..%s voiced %.0f%% conf %.2f\n",
                      argv[i], frts::rangeIsUnreadable (r) ? "UNREADABLE" : "read",
-                     noteName (r.lowMidi), r.lowMidi, noteName (r.highMidi), r.highMidi,
-                     noteName (r.tessituraLow), noteName (r.tessituraHigh),
+                     low.c_str(), r.lowMidi, high.c_str(), r.highMidi, wlo.c_str(), whi.c_str(),
                      100.0 * voicedShare, r.meanConfidence);
     }
 
