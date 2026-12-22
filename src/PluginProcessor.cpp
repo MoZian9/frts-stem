@@ -942,3 +942,65 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new frts::Processor();
 }
+
+// ---------------------------------------------------------------------------
+// Update self test
+//
+// Creating a VST3 component needs a host context, so a bare harness cannot build
+// one. This entry point runs the same code the plugin runs when it checks for an
+// update, and the CI round trip calls it by name. It lives in this file, which the
+// module always links, because a symbol in an object nothing references is never
+// pulled out of the static library and so never reaches the export table.
+
+#if defined (_WIN32)
+ #pragma comment (linker, "/EXPORT:FRTSSelfTestUpdate")
+#endif
+
+extern "C" __declspec(dllexport) int FRTSSelfTestUpdate()
+{
+    // 0 the helper was started, 1 the manifest could not be fetched or verified,
+    // 2 the manifest is not newer than this build, 3 the download failed,
+    // 4 the helper could not be started
+    const auto note = [] (const juce::String& line)
+    {
+        const auto dir = frts::Updater::stagingDir();
+        dir.createDirectory();
+        dir.getChildFile ("selftest.log").appendText (line + "\n");
+    };
+
+    frts::Updater::Manifest m;
+    auto err = frts::Updater::fetch (m);
+
+    if (err.isNotEmpty())
+    {
+        note ("fetch failed: " + err);
+        return 1;
+    }
+
+    note ("manifest " + m.version + ", this build " + frts::Updater::installedVersion());
+
+    if (m.version == frts::Updater::installedVersion())
+        return 2;
+
+    juce::File landed;
+    err = frts::Updater::downloadSetup (m, nullptr, landed);
+
+    if (err.isNotEmpty())
+    {
+        note ("download failed: " + err);
+        return 3;
+    }
+
+    note ("downloaded and verified " + landed.getFullPathName());
+
+    err = frts::Updater::launchInstaller (landed);
+
+    if (err.isNotEmpty())
+    {
+        note ("launch failed: " + err);
+        return 4;
+    }
+
+    note ("helper started for " + m.version);
+    return 0;
+}

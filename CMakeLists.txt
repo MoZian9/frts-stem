@@ -59,7 +59,6 @@ target_sources(FRTSStem PRIVATE
     src/PluginEditor.cpp
     src/dsp/TempoKey.cpp
     src/dsp/ModelAnalyser.cpp
-    src/update/SelfTest.cpp
     src/dsp/Separator.cpp
     src/dsp/OrtRuntime.cpp
     src/update/Updater.cpp
