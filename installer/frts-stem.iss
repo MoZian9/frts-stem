@@ -31,6 +31,8 @@ Source: "model\htdemucs_fp16.json"; DestDir: "{localappdata}\FRTS Audio Labs\Bim
 Source: "model\beat_this_small0.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
 Source: "model\logmel.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
 Source: "model\skey.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
+Source: "..\build\FRTSStem_artefacts\Release\Standalone\Bimbo Stem.exe"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem"; Flags: ignoreversion
+Source: "..\build\FRTSStem_artefacts\Release\Standalone\onnxruntime.dll"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem"; Flags: ignoreversion
 Source: "bin\BimboStemUpdater.exe"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\bin"; Flags: ignoreversion
 Source: "..\LICENSES.md"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\licenses"; Flags: ignoreversion
 Source: "..\LICENSE-GPL-3.0.txt"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\licenses"; Flags: ignoreversion

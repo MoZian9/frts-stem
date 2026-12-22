@@ -94,6 +94,14 @@ if (WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "${FRTS_VST3_INNER}/onnxruntime.dll"
         COMMENT "copying onnxruntime.dll into the VST3 bundle")
+
+    # The application needs the same runtime beside it. Without it the standalone
+    # opens and then cannot separate anything, which looks like a broken app rather
+    # than a missing file.
+    add_custom_command(TARGET FRTSStem POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:FRTSStem_Standalone>/onnxruntime.dll"
+        COMMENT "copying onnxruntime.dll beside the standalone")
 endif()
 
 # ---- the update helper ------------------------------------------------------
