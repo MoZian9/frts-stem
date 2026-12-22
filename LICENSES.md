@@ -13,6 +13,8 @@ Third-party components:
 | HTDemucs model weights (htdemucs_int8.onnx) | stem separation | MIT, Demucs by Meta AI Research (Alexandre Défossez et al.) | https://github.com/facebookresearch/demucs |
 | ONNX Runtime 1.20.1 | runs the model | MIT, (c) Microsoft Corporation | https://github.com/microsoft/onnxruntime |
 | ed25519 (orlp) | verifies the update signature | zlib, (c) 2015 Orson Peters | https://github.com/orlp/ed25519 |
+| Signalsmith Stretch 1.3.2 | pitch and time change for the melody section | MIT, (c) 2022 Geraint Luff / Signalsmith Audio Ltd | https://github.com/Signalsmith-Audio/signalsmith-stretch |
+| Signalsmith Linear 0.6.6 | STFT the stretcher is built on | MIT, (c) 2025 Signalsmith Audio | https://github.com/Signalsmith-Audio/linear |
 
 Full licence texts for the vendored components are in `third_party/*/LICENSE`.
 The model is downloaded or installed separately and is not part of the plugin binary.
