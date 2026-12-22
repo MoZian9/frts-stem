@@ -57,6 +57,7 @@ file(GLOB FRTS_ED25519 third_party/ed25519/*.c)
 target_sources(FRTSStem PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/ui/MelodyPanel.cpp
     src/dsp/TempoKey.cpp
     src/dsp/ModelAnalyser.cpp
     src/dsp/Separator.cpp
