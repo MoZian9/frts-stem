@@ -363,14 +363,24 @@ jobs:
             Write-Host "$($m.name).onnx verified, $((Get-Item "models\$($m.name).onnx").Length) bytes"
           }
 
+      - name: Restore the reference archive
+        id: musdb-cache
+        uses: actions/cache@v4
+        with:
+          path: musdb18-7-wav.zip
+          # keyed by the published MD5: a different archive is a different key
+          key: musdb18-7-wav-567eb10cdc21942bae7623b591b89283
+
       - name: Fetch the reference excerpts
         shell: pwsh
         run: |
           # MUSDB18 7 second excerpts (SiSEC18-MUS, Zenodo record 3270814, CC BY 4.0
           # as published there). Plain WAV so no decoder has to be installed.
           $zip = "musdb18-7-wav.zip"
-          curl.exe -L --retry 3 --retry-delay 5 -o $zip "https://zenodo.org/api/records/3270814/files/MUSDB18-7-WAV.zip/content"
-          if ($LASTEXITCODE -ne 0) { throw "the reference excerpts could not be downloaded" }
+          if (!(Test-Path $zip)) {
+            curl.exe -L --retry 3 --retry-delay 5 -o $zip "https://zenodo.org/api/records/3270814/files/MUSDB18-7-WAV.zip/content"
+            if ($LASTEXITCODE -ne 0) { throw "the reference excerpts could not be downloaded" }
+          }
           $md5 = (Get-FileHash -Algorithm MD5 $zip).Hash.ToLower()
           if ($md5 -ne "567eb10cdc21942bae7623b591b89283") { throw "the reference archive does not match its published MD5: got $md5" }
           Write-Host "reference archive verified, $((Get-Item $zip).Length) bytes"

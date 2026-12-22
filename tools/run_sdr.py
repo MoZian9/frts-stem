@@ -24,27 +24,46 @@ STEMS = sdr.STEMS
 
 
 def unpack(zip_path, work, wanted):
-    """Extract the first `wanted` test tracks, mixture and all four stems."""
-    work.mkdir(parents=True, exist_ok=True)
-    extracted = {}
-    with zipfile.ZipFile(zip_path) as archive:
-        members = {}
-        for info in archive.infolist():
-            parts = Path(info.filename).parts
-            if len(parts) < 4 or parts[-1] not in [s + ".wav" for s in STEMS] + ["mixture.wav"]:
-                continue
-            # .../test/<track>/<stem>.wav
-            track = parts[-2]
-            if "test" not in [p.lower() for p in parts[:-2]]:
-                continue
-            members.setdefault(track, []).append(info)
+    """Extract the first `wanted` tracks that carry a mixture and all four stems.
 
-        for track in sorted(members)[:wanted]:
-            target = work / "ref" / "test" / track
+    The archive is grouped by folder rather than by a fixed path shape: the WAV
+    release of the excerpts does not lay itself out the same way as the STEMS
+    one, and guessing the prefix is what made the first run find nothing.
+    """
+    ref = work / "ref"
+    ref.mkdir(parents=True, exist_ok=True)
+    extracted = {}
+
+    with zipfile.ZipFile(zip_path) as archive:
+        infos = archive.infolist()
+        groups = {}
+        for info in infos:
+            if info.is_dir() or not info.filename.lower().endswith(".wav"):
+                continue
+            member = Path(info.filename)
+            stem = member.name[:-4].lower()
+            if stem not in STEMS + ("mixture",):
+                continue
+            groups.setdefault(str(member.parent), {})[stem] = info
+
+        complete = {d: m for d, m in groups.items()
+                    if "mixture" in m and all(stem in m for stem in STEMS)}
+        if not complete:
+            print("no folder in the archive holds a mixture and four stems; "
+                  "%d entries, first few:" % len(infos))
+            for info in infos[:12]:
+                print("  " + info.filename)
+            return {}
+
+        # the archive carries a train and a test split; the score belongs on test
+        named_test = {d: m for d, m in complete.items() if "test" in Path(d).parts}
+        for directory in sorted(named_test or complete)[:wanted]:
+            track = Path(directory).name
+            target = ref / track
             target.mkdir(parents=True, exist_ok=True)
-            for info in members[track]:
-                with archive.open(info) as src, open(target / Path(info.filename).name, "wb") as dst:
-                    dst.write(src.read())
+            for stem, info in complete[directory].items():
+                with archive.open(info) as src, open(target / (stem + ".wav"), "wb") as dst:
+                    shutil.copyfileobj(src, dst)
             extracted[track] = target
     return extracted
 
@@ -98,7 +117,7 @@ def main():
         est_args.append("%s=%s" % (name, out))
         time_args.append("%s=%.1f" % (name, elapsed_total))
 
-    argv = ["sdr.py", "--ref", str(work / "ref" / "test")]
+    argv = ["sdr.py", "--ref", str(work / "ref")]
     for item in est_args:
         argv += ["--est", item]
     for item in time_args:
