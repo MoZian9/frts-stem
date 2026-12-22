@@ -326,6 +326,20 @@ void MatchPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
                                         juce::jmax (3, xFor (weightHigh) - xFor (weightLow)), bar.getHeight() - 2);
     g.setColour (t.accent);
     g.fillRoundedRectangle (weight.toFloat(), 5.0f);
+
+    // the same two names the melody strip carries, at the ends of the melody as
+    // it will sound after the interval applied to it
+    const auto nameOf = [] (float midi)
+    {
+        static const char* n[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const int m = (int) std::lround (midi);
+        return juce::String (n[((m % 12) + 12) % 12]) + juce::String (m / 12 - 1);
+    };
+
+    text (g, nameOf (melLow), r.reduced (14, 0).removeFromBottom (16).removeFromLeft (60), 11.0f, t.textMute,
+          juce::Justification::bottomLeft);
+    text (g, nameOf (melHigh), r.reduced (14, 0).removeFromBottom (16).removeFromRight (60), 11.0f, t.textMute,
+          juce::Justification::bottomRight);
 }
 
 void MatchPanel::mouseMove (const juce::MouseEvent& e)

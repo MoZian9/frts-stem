@@ -441,11 +441,30 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
               9.5f, t.textMute, juce::Justification::centredLeft);
     }
 
-    // file chip
+    // file chip: the field the loaded track lands in. With nothing loaded it says
+    // so, the same way the stem row does, instead of being an empty box beside a
+    // control that does work.
     g.setColour (t.panelAlt);
     g.fillRoundedRectangle (fileArea.toFloat(), 9.0f);
-    g.setColour (t.hair);
-    g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
+
+    if (! proc.hasAudio())
+    {
+        juce::Path outline;
+        outline.addRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f);
+        juce::Path dashed;
+        const float dashPattern[] = { 4.0f, 3.0f };
+        juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashPattern, 2, juce::AffineTransform(), 1.0f);
+        g.setColour (t.dropBorder);
+        g.fillPath (dashed);
+        text (g, ar (u8"No file loaded"), fileArea.reduced (16, 0), 13.0f, t.textDim,
+              juce::Justification::centredLeft, true);
+    }
+    else
+    {
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (fileArea.toFloat().reduced (0.5f), 9.0f, 1.0f);
+    }
+
     playArea = fileArea.removeFromLeft (52);
 
     if (proc.hasAudio())

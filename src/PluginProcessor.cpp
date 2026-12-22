@@ -204,7 +204,33 @@ void Processor::checkForUpdate()
     const auto other = Updater::fileVersion (Updater::standaloneExe());
     const bool halvesDisagree = other.isNotEmpty() && other != mine;
 
-    if (m.version == mine && ! halvesDisagree)
+    // "1.5.9" against "1.5.12": the numbers decide, not the text, or nine would
+    // read as newer than twelve. Only a version ahead of this one is an update.
+    const auto compare = [] (const juce::String& a, const juce::String& b)
+    {
+        const auto parts = [] (const juce::String& s)
+        {
+            juce::Array<int> out;
+            for (const auto& tok : juce::StringArray::fromTokens (s.retainCharacters ("0123456789."), ".", ""))
+                out.add (tok.getIntValue());
+            while (out.size() < 3) out.add (0);
+            return out;
+        };
+
+        const auto x = parts (a), y = parts (b);
+        for (int i = 0; i < juce::jmax (x.size(), y.size()); ++i)
+        {
+            const int xi = i < x.size() ? x[i] : 0;
+            const int yi = i < y.size() ? y[i] : 0;
+            if (xi != yi) return xi < yi ? -1 : 1;
+        }
+        return 0;
+    };
+
+    const int newer   = compare (m.version, mine);
+    const int vsOther = other.isEmpty() ? 0 : compare (m.version, other);
+
+    if (newer <= 0 && ! (halvesDisagree && vsOther > 0))
     {
         // already current: say so instead of fetching the release again
         {
