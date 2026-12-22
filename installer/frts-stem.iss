@@ -41,10 +41,15 @@ var
   ResultCode: Integer;
 begin
   Result := '';
-  { the helper from an earlier version waits for its host to close and keeps
-    its exe open; end it, and give the handle a moment to go }
-  Exec('taskkill.exe', '/F /IM BimboStemUpdater.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(700);
+  { A helper started by an update passes its own pid, because this setup is
+    running under it: ending it would kill the process waiting for the install.
+    Only an install the user runs by hand ends a stale helper from an older
+    version that would otherwise keep its exe open. }
+  if ExpandConstant('{param:HELPERPID|}') = '' then
+  begin
+    Exec('taskkill.exe', '/F /IM BimboStemUpdater.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(700);
+  end;
 end;
 
 [InstallDelete]

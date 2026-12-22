@@ -118,7 +118,10 @@ namespace
 
     int runSetup (const std::wstring& setup)
     {
-        std::wstring cmd = L"\"" + setup + L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART";
+        // The setup must not end this helper: it is the process waiting for the
+        // setup to finish. It passes its own pid so the installer can tell.
+        std::wstring cmd = L"\"" + setup + L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HELPERPID="
+                           + std::to_wstring (GetCurrentProcessId());
         std::wstring mutableCmd = cmd;
 
         STARTUPINFOW si {};
@@ -133,7 +136,15 @@ namespace
             return -1;
         }
 
-        WaitForSingleObject (pi.hProcess, INFINITE);
+        // ten minutes, then stop waiting rather than sit here for ever
+        const DWORD waited = WaitForSingleObject (pi.hProcess, 10u * 60u * 1000u);
+        if (waited != WAIT_OBJECT_0)
+        {
+            logLine (L"the setup did not finish in ten minutes");
+            CloseHandle (pi.hThread);
+            CloseHandle (pi.hProcess);
+            return -2;
+        }
 
         DWORD code = (DWORD) -1;
         GetExitCodeProcess (pi.hProcess, &code);

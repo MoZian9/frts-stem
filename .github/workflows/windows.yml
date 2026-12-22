@@ -211,7 +211,7 @@ jobs:
         run: |
           if (-not $env:FRTS_SIGNING_KEY) { throw "FRTS_SIGNING_KEY is not set on this repository" }
           python -m pip install --quiet cryptography
-          python tools/sign_manifest.py --version $env:VERSION --setup "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" --out update.json --base-url "https://github.com/MoZian9/frts-stem-releases/releases/download/v$env:VERSION"
+          python tools/sign_manifest.py --version $env:VERSION --setup "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" --out update.json --base-url "https://github.com/MoZian9/frts-stem/releases/download/v$env:VERSION"
           if (!(Test-Path update.json)) { throw "no manifest was written" }
           Get-Content update.json
           gh release upload "v$env:VERSION" update.json --clobber
@@ -238,27 +238,33 @@ jobs:
           if (!(Test-Path $dll)) { throw "the module was not installed at $dll" }
           Write-Host "installed: $((Get-Item $dll).VersionInfo.FileVersion), written $((Get-Item $dll).LastWriteTimeUtc.ToString('o'))"
 
-      - name: Serve a signed manifest for a newer version and let the plugin's own update code run
+      - name: Check the live update feed, then let the plugin's own update code run
         shell: pwsh
         env:
           FRTS_SIGNING_KEY: ${{ secrets.FRTS_SIGNING_KEY }}
         run: |
           if (-not $env:FRTS_SIGNING_KEY) { throw "FRTS_SIGNING_KEY is not set" }
           python -m pip install --quiet cryptography
-
-          # The setup served here is the one this build produced. What is under test
-          # is the whole path the user's machine takes: fetch the manifest, check its
-          # signature, download the setup, check its hash, hand it to the helper,
-          # wait for the host to close, run the setup silently, land the files.
           New-Item -ItemType Directory -Force -Path serve | Out-Null
-          $setup = Get-ChildItem incoming -Filter *.exe | Select-Object -First 1
-          Copy-Item $setup.FullName "serve\Bimbo-Stem-Setup-9.9.9.exe"
-          python tools/sign_manifest.py --version 9.9.9 --setup "serve\Bimbo-Stem-Setup-9.9.9.exe" --out "serve\update.json" --base-url "http://127.0.0.1:8765"
-          if (!(Test-Path "serve\update.json")) { throw "no manifest" }
+
+          # The feed the plugin reads, checked as a user's machine would check it:
+          # the manifest's signature, then the installer URL it names, then the
+          # bytes and their hash. A manifest that points at the wrong repository or
+          # a missing asset fails here instead of on his machine.
+          # the release this run just published may take a moment to become "latest"
+          $ok = $false
+          for ($i = 0; $i -lt 6; $i++) {
+            python tools/live_manifest.py --download --emit serve/update.json --version 9.9.9 --expect-version $env:VERSION
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            Start-Sleep -Seconds 30
+          }
+          if (-not $ok) { throw "the live update feed cannot be used by an installed copy" }
 
           Start-Process -FilePath "python" -ArgumentList "-m","http.server","8765","--directory","serve" -WindowStyle Hidden
           Start-Sleep -Seconds 3
 
+          # the same real installer, advertised as a newer version, so the installed
+          # build treats it as an update and takes the whole path
           $env:FRTS_MANIFEST_URL = "http://127.0.0.1:8765/update.json"
           $bundle = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3"
           $dll = "$bundle\Contents\x86_64-win\Bimbo Stem.vst3"
@@ -309,4 +315,8 @@ jobs:
           if ($log -notmatch "update installed") { throw "the helper did not report the update as installed" }
           if (!(Test-Path "$staging\previous\Bimbo Stem.vst3")) { throw "the previous build was not kept" }
 
-          Write-Host "UPDATE ROUND TRIP OK: manifest fetched and verified, setup downloaded and checked, host waited for, setup installed silently, previous build kept"
+          $installed = (Get-Item "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3").VersionInfo.FileVersion
+          Write-Host "installed after the update: $installed"
+          if ($installed -notlike "$env:VERSION*") { throw "the installed module reports $installed, expected $env:VERSION" }
+
+          Write-Host "UPDATE ROUND TRIP OK: live feed verified, installer downloaded and hash-checked, host waited for, setup installed silently, previous build kept, $env:VERSION in place"

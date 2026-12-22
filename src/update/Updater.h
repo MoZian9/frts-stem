@@ -25,7 +25,7 @@ public:
     };
 
     static constexpr const char* manifestUrl =
-        "https://raw.githubusercontent.com/MoZian9/frts-stem-releases/main/update.json";
+        "https://github.com/MoZian9/frts-stem/releases/latest/download/update.json";
 
     // 32 byte ed25519 public key, hex. The matching private key never leaves the release pipeline.
     static constexpr const char* publicKeyHex = "559e434c14dd4f443f669021e54cfaeb1b9bda7da93d2f9b4a83f3002a0042f9";
