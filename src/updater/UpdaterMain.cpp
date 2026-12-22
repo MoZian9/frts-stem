@@ -158,22 +158,12 @@ namespace
 
 int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR, int)
 {
-    // One helper at a time: a second one would fight the first over the same files.
-    // The name is per session, not global: creating a global object needs a
-    // privilege an ordinary user does not have, and failing here would silently
-    // skip the install. If the mutex cannot be created at all, carry on anyway.
-    HANDLE once = CreateMutexW (nullptr, TRUE, L"Local\\BimboStemUpdater");
-    if (once != nullptr && GetLastError() == ERROR_ALREADY_EXISTS)
-    {
-        logLine (L"another update helper is already running, leaving it to finish");
-        return 0;
-    }
-
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW (GetCommandLineW(), &argc);
 
     std::wstring setup;
     DWORD pid = 0;
+    bool relocated = false;
 
     if (argv != nullptr)
     {
@@ -186,8 +176,63 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR, int)
                 setup = argv[++i];
             else if (arg == L"--bundle" && i + 1 < argc)
                 bundlePath = argv[++i];
+            else if (arg == L"--relocated")
+                relocated = true;
         }
-        LocalFree (argv);
+    }
+
+    // The setup has to replace this helper's own exe, and it cannot while this
+    // process is running it: a locked file is rescheduled for the next start,
+    // which needs rights an ordinary user does not have, and the whole install
+    // fails with access denied. So the helper copies itself to the temp folder
+    // and runs from there, leaving the installed exe free to be replaced.
+    if (! relocated && argv != nullptr)
+    {
+        wchar_t tmp[MAX_PATH] = {};
+        wchar_t self[MAX_PATH] = {};
+
+        if (GetTempPathW (MAX_PATH, tmp) > 0 && GetModuleFileNameW (nullptr, self, MAX_PATH) > 0)
+        {
+            const std::wstring copy = std::wstring (tmp) + L"BimboStemUpdater-"
+                                      + std::to_wstring (GetCurrentProcessId()) + L".exe";
+
+            if (CopyFileW (self, copy.c_str(), FALSE))
+            {
+                std::wstring cmd = L"\"" + copy + L"\" --relocated";
+                for (int i = 1; i < argc; ++i)
+                    cmd += L" \"" + std::wstring (argv[i]) + L"\"";
+
+                std::wstring mutableCmd = cmd;
+                STARTUPINFOW si {};
+                si.cb = sizeof (si);
+                PROCESS_INFORMATION pi {};
+
+                if (CreateProcessW (nullptr, &mutableCmd[0], nullptr, nullptr, FALSE,
+                                    CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+                {
+                    CloseHandle (pi.hThread);
+                    CloseHandle (pi.hProcess);
+                    LocalFree (argv);
+                    return 0;      // the copy carries on from the temp folder
+                }
+
+                logLine (L"could not start the copy in the temp folder, error "
+                         + std::to_wstring (GetLastError()));
+            }
+        }
+    }
+
+    LocalFree (argv);
+
+    // One helper at a time: a second one would fight the first over the same files.
+    // The name is per session, not global: creating a global object needs a
+    // privilege an ordinary user does not have, and failing here would silently
+    // skip the install. If the mutex cannot be created at all, carry on anyway.
+    HANDLE once = CreateMutexW (nullptr, TRUE, L"Local\\BimboStemUpdater");
+    if (once != nullptr && GetLastError() == ERROR_ALREADY_EXISTS)
+    {
+        logLine (L"another update helper is already running, leaving it to finish");
+        return 0;
     }
 
     if (setup.empty())

@@ -31,11 +31,26 @@ Source: "model\htdemucs_int8.json"; DestDir: "{localappdata}\FRTS Audio Labs\Bim
 Source: "model\beat_this_small0.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
 Source: "model\logmel.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
 Source: "model\skey.onnx"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"; Flags: ignoreversion
-Source: "bin\BimboStemUpdater.exe"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\bin"; Flags: ignoreversion restartreplace
+Source: "bin\BimboStemUpdater.exe"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\bin"; Flags: ignoreversion
 Source: "..\LICENSES.md"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\licenses"; Flags: ignoreversion
 Source: "..\LICENSE-GPL-3.0.txt"; DestDir: "{localappdata}\FRTS Audio Labs\Bimbo Stem\licenses"; Flags: ignoreversion
 
 [Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+  begin
+    { Earlier versions installed under Program Files. That copy would sit next to
+      this one in the host's list, so it should go. Removing it needs rights the
+      user may not have, and a failed delete must never fail the install: the
+      plugin says in its own window when an older copy is still there. }
+    try
+      DelTree(ExpandConstant('{commoncf}\VST3\FRTS Audio Labs'), True, True, True);
+    except
+    end;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
@@ -51,11 +66,6 @@ begin
     Sleep(700);
   end;
 end;
-
-[InstallDelete]
-; earlier versions installed under Program Files; that copy would sit next to this
-; one in the host's list, so it goes on the first install of 1.5.0
-Type: filesandordirs; Name: "{commoncf}\VST3\FRTS Audio Labs"
 
 [Dirs]
 Name: "{localappdata}\FRTS Audio Labs\Bimbo Stem\models"
