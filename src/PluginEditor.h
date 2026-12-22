@@ -24,6 +24,9 @@ public:
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override;
+    void fileDragExit (const juce::StringArray&) override;
+    void fileDragMove (const juce::StringArray&, int, int) override;
 
 private:
     void timerCallback() override;
@@ -39,6 +42,7 @@ private:
     void paintFooter (juce::Graphics&, juce::Rectangle<int>);
     void paintUpdate (juce::Graphics&, juce::Rectangle<int>);
     void paintInfoCard (juce::Graphics&);
+    void paintDragHint (juce::Graphics&);
 
     static void text (juce::Graphics&, const juce::String&, juce::Rectangle<int>,
                       float height, juce::Colour, juce::Justification = juce::Justification::centredRight,
@@ -57,7 +61,11 @@ private:
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
 
     juce::Rectangle<int> tabArea[3], themeArea[3], dropArea, fileArea, recArea, playArea,
-                         pickButton, handleArea[4], msArea[4], stemPlayArea[4], updateButton, checkButton, infoButton, clearButton, resetButton;
+                         pickButton, handleArea[4], msArea[4], stemPlayArea[4], updateButton, checkButton, infoButton, clearButton, resetButton,
+                         backButton, reanalyseButton, muteArea[4], faderArea[4];
+    bool dragActive = false, dragOverDrop = false;
+    int  pendingLoad = -1;                 // 1 = replace the loaded track, 0 = keep it
+    juce::File pendingFile;
     int hoverTheme = -1;
     bool infoOpen = false;
     bool resetConfirm = false;
@@ -67,6 +75,7 @@ private:
     bool scrollDrag = false;
     int scrollDragStartY = 0, scrollDragStartScroll = 0;
     int dragStem = -1;
+    int dragFader = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };

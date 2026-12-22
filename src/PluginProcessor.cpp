@@ -67,6 +67,8 @@ Processor::Processor()
     {
         monoStem[(size_t) i] = false;
         stemWavMono[(size_t) i] = false;
+        stemMute[(size_t) i] = false;
+        stemGainDb[(size_t) i] = 1.0f;
     }
 
     Updater::settleOnStart();
@@ -86,29 +88,38 @@ Processor::Processor()
 
     upWorker = std::make_unique<std::thread> ([this]
     {
-        // one check now, then one every five minutes for as long as the plugin is
-        // loaded. The manifest is a few hundred bytes; the release itself is only
-        // fetched when the version there is newer than this build.
+        // One check now, then one every five minutes, and one whenever the window
+        // asks. All of it happens here, never on the message thread: the check
+        // talks to the network and a frozen window looks like a broken plugin.
+        int ticks = 300;
+
         for (;;)
         {
             if (upStop.load()) break;
-            checkForUpdate();
 
-            // a found update is fetched and handed over without waiting for a
-            // click: the helper installs it once the host has closed
-            if (upState.load() == updateAvailable)
+            const bool asked = upCheckRequest.exchange (false);
+
+            if (asked || ++ticks >= 300)
             {
-                startUpdateDownload();
+                ticks = 0;
+                checkForUpdate();
 
-                if (upDownload && upDownload->joinable())
-                    upDownload->join();
+                // a found update is fetched and handed over without waiting for a
+                // click: the helper installs it once the host has closed
+                if (upState.load() == updateAvailable)
+                {
+                    startUpdateDownload();
+
+                    if (upDownload && upDownload->joinable())
+                        upDownload->join();
+                }
+
+                if (upState.load() == updateDownloaded && ! upStop.load())
+                    startUpdateInstall();
             }
 
-            if (upState.load() == updateDownloaded && ! upStop.load())
-                startUpdateInstall();
-
-            for (int s = 0; s < 300 && ! upStop.load(); ++s)
-                std::this_thread::sleep_for (std::chrono::seconds (1));
+            for (int s = 0; s < 60 && ! upStop.load(); ++s)
+                std::this_thread::sleep_for (std::chrono::milliseconds (1000));
         }
     });
 }
@@ -130,6 +141,15 @@ Processor::~Processor()
 // ---------------------------------------------------------------------------
 // updates
 
+void Processor::requestUpdateCheck()
+{
+    // what the button does: a truthful answer either way, never a silent fetch
+    if (upState.load() != updateDownloading && upState.load() != updateInstalling)
+        upState = updateChecking;
+
+    upCheckRequest = true;
+}
+
 void Processor::checkForUpdate()
 {
     const int s = upState.load();
@@ -141,9 +161,14 @@ void Processor::checkForUpdate()
 
     if (err.isNotEmpty())
     {
-        // a check that cannot reach the server is not something to put in the window
+        // a check that cannot reach the server is not something to put in the
+        // window on its own, but a check he asked for gets an answer either way
         const juce::ScopedLock sl (upLock);
         upNote = err;
+
+        if (upState.load() == updateChecking)
+            upState = updateFailed;
+
         return;
     }
 
@@ -155,8 +180,12 @@ void Processor::checkForUpdate()
 
     if (m.version == juce::String (version))
     {
-        if (upState.load() != updateDownloaded)
-            upState = updateIdle;
+        // already current: say so instead of fetching the release again
+        {
+            const juce::ScopedLock sl (upLock);
+            upNote = {};
+        }
+        upState = updateCurrent;
         return;
     }
 
@@ -173,6 +202,12 @@ juce::String Processor::updateNote() const
 {
     const juce::ScopedLock sl (upLock);
     return upNote;
+}
+
+void Processor::reanalyse()
+{
+    if (hasAudio() && ! analysing.load())
+        analyseAsync();
 }
 
 void Processor::startUpdateDownload()
@@ -810,14 +845,20 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         return;
 
     const int which = preview.load();
+    const bool stemsReadyNow = stemState.load() == stemsReady;
+    const bool mixAll = which < 0 && stemsReadyNow;
+
     const juce::AudioBuffer<float>* src = &audio;
     bool mono = false;
 
-    if (which >= 0 && which < StemSeparator::numStems && stemState.load() == stemsReady)
+    if (which >= 0 && which < StemSeparator::numStems && stemsReadyNow)
     {
         src = &stems[(size_t) which];
         mono = monoStem[(size_t) which].load();
     }
+
+    if (mixAll)
+        src = &stems[0];
 
     const int total = src->getNumSamples();
     int pos = (int) playPos.load();
@@ -831,21 +872,50 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     const int todo = juce::jmin (buffer.getNumSamples(), total - pos);
 
     buffer.clear();
-    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-    {
-        const int srcCh = juce::jmin (ch, src->getNumChannels() - 1);
-        if (srcCh < 0)
-            continue;
 
-        if (mono && src->getNumChannels() > 1)
+    // what the monitor plays: the four stems together with their own mute and
+    // level, or one stem on its own. The WAV handed to the host is written from
+    // the untouched stems, so nothing here can change what he drags out.
+    const auto addStem = [&] (const juce::AudioBuffer<float>& s, bool asMono, float gain)
+    {
+        if (gain <= 0.0f)
+            return;
+
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         {
-            buffer.copyFrom (ch, 0, *src, 0, pos, todo);
-            buffer.addFrom (ch, 0, *src, 1, pos, todo);
-            buffer.applyGain (ch, 0, todo, 0.5f);
+            const int srcCh = juce::jmin (ch, s.getNumChannels() - 1);
+            if (srcCh < 0)
+                continue;
+
+            if (asMono && s.getNumChannels() > 1)
+            {
+                buffer.addFrom (ch, 0, s, 0, pos, todo, gain * 0.5f);
+                buffer.addFrom (ch, 0, s, 1, pos, todo, gain * 0.5f);
+            }
+            else
+            {
+                buffer.addFrom (ch, 0, s, srcCh, pos, todo, gain);
+            }
         }
-        else
+    };
+
+    if (mixAll)
+    {
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+            if (! stemMute[(size_t) i].load())
+                addStem (stems[(size_t) i], monoStem[(size_t) i].load(), stemGainDb[(size_t) i].load());
+    }
+    else if (which >= 0 && which < StemSeparator::numStems && stemsReadyNow)
+    {
+        addStem (stems[(size_t) which], mono, stemGainDb[(size_t) which].load());
+    }
+    else
+    {
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         {
-            buffer.copyFrom (ch, 0, *src, srcCh, pos, todo);
+            const int srcCh = juce::jmin (ch, src->getNumChannels() - 1);
+            if (srcCh >= 0)
+                buffer.copyFrom (ch, 0, *src, srcCh, pos, todo);
         }
     }
 

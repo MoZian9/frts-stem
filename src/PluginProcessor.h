@@ -85,6 +85,12 @@ public:
     bool stemMono (int i) const { return monoStem[(size_t) juce::jlimit (0, 3, i)].load(); }
     void setStemMono (int i, bool mono);
 
+    // monitoring only: these never touch the WAV written for the host
+    bool  stemMuted (int i) const { return stemMute[(size_t) juce::jlimit (0, 3, i)].load(); }
+    void  setStemMuted (int i, bool m) { stemMute[(size_t) juce::jlimit (0, 3, i)] = m; }
+    float stemGain (int i) const { return stemGainDb[(size_t) juce::jlimit (0, 3, i)].load(); }
+    void  setStemGain (int i, float g) { stemGainDb[(size_t) juce::jlimit (0, 3, i)] = juce::jlimit (0.0f, 1.5f, g); }
+
     // A WAV of that stem on disk, ready to drag into the host. Written once
     // after separation, rewritten only if the mono/stereo choice changed.
     juce::File stemWavFile (int i);
@@ -112,7 +118,8 @@ public:
 
     // ---- updates ----------------------------------------------------------
     enum UpdateState { updateIdle = 0, updateAvailable = 1, updateDownloading = 2,
-                       updateDownloaded = 3, updateInstalling = 4, updateFailed = 5 };
+                       updateDownloaded = 3, updateInstalling = 4, updateFailed = 5,
+                       updateCurrent = 6, updateChecking = 7 };
 
     int updateState() const { return upState.load(); }
     float updateProgress() const { return upProgress.load(); }
@@ -121,9 +128,16 @@ public:
     void startUpdateDownload();
     void startUpdateInstall();
     void checkForUpdate();
+    // the button asks the worker to check, so the window never waits on the network
+    void requestUpdateCheck();
     void dismissUpdate() { upState = updateIdle; }
 
-    static constexpr const char* version = "1.4.0";
+    // tempo and key again, from the audio already loaded: no separation, no stems
+    void reanalyse();
+
+    // the version this build actually reports, from the same macro the module
+    // resource carries, so a check can never compare against a stale literal
+    static constexpr const char* version = FRTS_VERSION;
 
 private:
     void analyseAsync();
@@ -150,6 +164,8 @@ private:
     juce::String stemError;
 
     std::array<std::atomic<bool>, StemSeparator::numStems> monoStem;
+    std::array<std::atomic<bool>, StemSeparator::numStems> stemMute;
+    std::array<std::atomic<float>, StemSeparator::numStems> stemGainDb;
     std::array<juce::File, StemSeparator::numStems> stemWav;
     std::array<std::atomic<bool>, StemSeparator::numStems> stemWavMono;
 
@@ -163,6 +179,7 @@ private:
     std::atomic<int> upState { updateIdle };
     std::atomic<float> upProgress { 0.0f };
     std::atomic<bool> upStop { false };
+    std::atomic<bool> upCheckRequest { false };
     std::unique_ptr<std::thread> upWorker;
     std::unique_ptr<std::thread> upDownload;
     mutable juce::CriticalSection upLock;

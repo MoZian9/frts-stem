@@ -96,6 +96,9 @@ void Editor::paint (juce::Graphics& g)
 
     g.setColour (t.border);
     g.drawRect (getLocalBounds(), 1);
+
+    paintDragHint (g);
+
 }
 
 void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
@@ -133,10 +136,11 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
     }
 
     // the company mark, as an icon next to the theme buttons
+    int after = x + 3 * cellW + 10;
     if (cherries.isValid())
     {
         const int h = 26;
-        auto ic = juce::Rectangle<int> (x + 3 * cellW + 10, r.getY() + (barH - h) / 2, h, h);
+        auto ic = juce::Rectangle<int> (after, r.getY() + (barH - h) / 2, h, h);
         infoButton = ic;
         if (infoOpen)
         {
@@ -148,6 +152,38 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
         m.setX ((float) ic.getX());
         m.setY ((float) ic.getY());
         g.drawImage (cherries, m);
+        after = ic.getRight() + 12;
+    }
+
+    // Reset and re-analyse sit in the open, not behind the card: both are things
+    // he reaches for when something looks wrong.
+    const int chipH = 26;
+    const int chipY = r.getY() + (barH - chipH) / 2;
+
+    resetButton = juce::Rectangle<int> (after, chipY, 62, chipH);
+    {
+        juce::Path bp;
+        bp.addRoundedRectangle (resetButton.toFloat(), 6.0f);
+        g.setColour (resetConfirm ? juce::Colours::orange.withAlpha (0.22f) : t.panel);
+        g.fillPath (bp);
+        g.setColour (resetConfirm ? juce::Colours::orange : t.hair);
+        g.drawRoundedRectangle (resetButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
+        text (g, resetConfirm ? ar (u8"متأكد؟") : ar (u8"ريست"), resetButton, 12.0f,
+              resetConfirm ? juce::Colours::orange : t.text, juce::Justification::centred, true);
+    }
+
+    reanalyseButton = {};
+    if (proc.hasAudio())
+    {
+        reanalyseButton = juce::Rectangle<int> (resetButton.getRight() + 8, chipY, 104, chipH);
+        juce::Path bp;
+        bp.addRoundedRectangle (reanalyseButton.toFloat(), 6.0f);
+        g.setColour (t.panel);
+        g.fillPath (bp);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (reanalyseButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
+        text (g, proc.isAnalysing() ? ar (u8"بيحسب…") : ar (u8"احسب تاني"), reanalyseButton, 12.0f,
+              proc.isAnalysing() ? t.textDim : t.text, juce::Justification::centred, true);
     }
 
     for (int i = 0; i < 3; ++i)
@@ -201,7 +237,7 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
     const auto a = proc.getAnalysis();
 
     juce::String bpmText = ar (u8"—");
-    if (! proc.isAnalysing() && a.bpm > 0.0)
+    if (a.bpm > 0.0)
         bpmText = juce::String (a.bpm, 1);
 
     juce::String keyText = ar (u8"—");
@@ -214,8 +250,9 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
 
     struct Item { const char* label; juce::String value, unit, sub; };
 
-    const juce::String bpmSub = a.valid ? ar (u8"ثقة ") + juce::String ((int) (a.tempoConfidence * 100)) + "%" : juce::String();
-    const juce::String keySub = a.valid ? ar (u8"ثقة ") + juce::String ((int) (a.keyConfidence * 100)) + "%" : juce::String();
+    // no confidence figure: it reads as the plugin doubting itself
+    const juce::String bpmSub = juce::String();
+    const juce::String keySub = juce::String();
     const juce::String rateUnit = proc.hasAudio() ? juce::String (proc.rate() / 1000.0, 1) + " kHz" : juce::String();
     const juce::String chanSub = proc.hasAudio()
                                    ? (ar (u8"ستيريو"))
@@ -332,19 +369,35 @@ void Editor::paintSource (juce::Graphics& g, juce::Rectangle<int> r)
 
     fileArea = row.withTrimmedRight (10);
 
-    // drop zone
-    juce::Path p;
-    p.addRoundedRectangle (dropArea.toFloat(), 9.0f);
-    g.setColour (t.panel);
-    g.fillPath (p);
-    juce::PathStrokeType stroke (1.0f);
-    juce::Path dashed;
-    const float dashPattern[] = { 4.0f, 3.0f };
-    stroke.createDashedStroke (dashed, p, dashPattern, 2, juce::AffineTransform(), 1.0f);
-    g.setColour (t.dropBorder);
-    g.fillPath (dashed);
-    text (g, ar (u8"اسحب البيت هنا"), dropArea.withTrimmedRight (38), 15.0f, t.text, juce::Justification::centredRight, true);
-    text (g, "WAV · MP3 · FLAC · AIFF", dropArea.withTrimmedRight (38).withTrimmedTop (18), 9.5f, t.textMute, juce::Justification::centredRight);
+    // drop zone: bigger than the chip it sits beside, and it answers the drag
+    {
+        const bool hot = dragActive && dragOverDrop;
+
+        juce::Path p;
+        p.addRoundedRectangle (dropArea.toFloat(), 9.0f);
+        g.setColour (hot ? t.accent.withAlpha (0.16f) : t.panel);
+        g.fillPath (p);
+
+        juce::PathStrokeType stroke (hot ? 1.8f : 1.0f);
+        juce::Path dashed;
+        const float dashPattern[] = { 4.0f, 3.0f };
+        stroke.createDashedStroke (dashed, p, dashPattern, 2, juce::AffineTransform(), 1.0f);
+        g.setColour (hot ? t.accent : t.dropBorder);
+        g.fillPath (dashed);
+
+        if (dragActive && ! dragOverDrop)
+        {
+            // somewhere else in the window: say it plainly rather than doing nothing
+            g.setColour (t.textMute.withAlpha (0.5f));
+            g.fillRoundedRectangle (dropArea.toFloat(), 9.0f);
+        }
+
+        text (g, hot ? ar (u8"سيبه هنا") : ar (u8"اسحب البيت هنا"),
+              dropArea.withTrimmedRight (38), hot ? 17.0f : 15.0f,
+              hot ? t.accent : t.text, juce::Justification::centredRight, true);
+        text (g, "WAV · MP3 · FLAC · AIFF", dropArea.withTrimmedRight (38).withTrimmedTop (18),
+              9.5f, t.textMute, juce::Justification::centredRight);
+    }
 
     // file chip
     g.setColour (t.panelAlt);
@@ -500,6 +553,8 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
     // the list scrolls under the header and the loaded-track row when it does
     // not fit, and shows no scrollbar when it does
+    for (int i = 0; i < StemSeparator::numStems; ++i) { muteArea[i] = {}; faderArea[i] = {}; }
+
     listArea = area;
     const int rowH = 88;
     const int contentH = rowH * StemSeparator::numStems;
@@ -523,7 +578,7 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
         auto inner = row.reduced (0, 8);
         auto nameArea = inner.removeFromRight (84);
-        auto handle = inner.removeFromLeft (150);
+        auto handle = inner.removeFromLeft (132);
 
         g.setColour (t.wave[i]);
         g.fillRoundedRectangle ((float) row.getRight() - 1.0f, (float) row.getCentreY() - 14.0f, 3.0f, 28.0f, 2.0f);
@@ -574,10 +629,43 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         text (g, "MONO", msL, 9.5f, mono ? t.text : t.textMute, juce::Justification::centred, true);
         text (g, "STEREO", ms, 9.5f, (! mono && canChoose) ? t.text : t.textMute, juce::Justification::centred, true);
 
-        inner.removeFromLeft (12);
+        inner.removeFromLeft (10);
+
+        // mute, then the level for listening. Both are monitoring only: the WAV
+        // dragged into the host is written from the untouched stem.
+        auto mute = inner.removeFromLeft (30).withSizeKeepingCentre (28, 22);
+        muteArea[i] = mute;
+        {
+            const bool muted = proc.stemMuted (i);
+            g.setColour (muted ? t.accent.withAlpha (0.9f) : t.panel);
+            g.fillRoundedRectangle (mute.toFloat(), 4.0f);
+            g.setColour (muted ? t.accent : t.hair);
+            g.drawRoundedRectangle (mute.toFloat().reduced (0.5f), 4.0f, 1.0f);
+            text (g, muted ? ar (u8"صامت") : ar (u8"سمع"), mute, 9.0f,
+                  muted ? juce::Colours::white : t.textDim, juce::Justification::centred, true);
+        }
+
+        inner.removeFromLeft (8);
+
+        auto fader = inner.removeFromLeft (86).withSizeKeepingCentre (86, 10);
+        faderArea[i] = fader.expanded (0, 8);
+        {
+            const float gain = proc.stemGain (i) / 1.5f;      // 0 .. 1 across the bar
+            juce::Rectangle<int> track (fader.getX(), fader.getCentreY() - 2, fader.getWidth(), 4);
+            g.setColour (t.hair);
+            g.fillRoundedRectangle (track.toFloat(), 2.0f);
+            g.setColour (t.wave[i]);
+            g.fillRoundedRectangle (track.withWidth (juce::jmax (3, (int) ((float) track.getWidth() * gain))).toFloat(), 2.0f);
+
+            const int knobX = track.getX() + (int) ((float) track.getWidth() * gain);
+            g.setColour (t.text);
+            g.fillEllipse ((float) knobX - 3.5f, (float) track.getCentreY() - 3.5f, 7.0f, 7.0f);
+        }
+
+        inner.removeFromLeft (10);
 
         // duration
-        text (g, mmss (proc.stemSeconds (i)), inner.removeFromLeft (48), 12.0f, t.textMute, juce::Justification::centredRight);
+        text (g, mmss (proc.stemSeconds (i)), inner.removeFromLeft (44), 12.0f, t.textMute, juce::Justification::centredRight);
 
         // the stem's own waveform
         auto wave = inner.withTrimmedLeft (12).withTrimmedRight (12);
@@ -620,13 +708,16 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         g.setColour (t.handleBorder);
         g.drawRoundedRectangle (handleBox.toFloat().reduced (0.5f), 8.0f, 1.0f);
 
-        g.setColour (t.textMute);
+        // grip dots on the left, the words on the right, and the whole pill is the
+        // target: it reads as something you pick up
+        g.setColour (t.textDim);
         for (int gy = 0; gy < 3; ++gy)
             for (int gx = 0; gx < 2; ++gx)
-                g.fillEllipse ((float) handleBox.getRight() - 22.0f + (float) gx * 4.0f,
-                               (float) handleBox.getCentreY() - 5.0f + (float) gy * 4.0f, 2.0f, 2.0f);
+                g.fillEllipse ((float) handleBox.getX() + 12.0f + (float) gx * 4.5f,
+                               (float) handleBox.getCentreY() - 6.0f + (float) gy * 5.0f, 2.2f, 2.2f);
 
-        text (g, ar (u8"اسحب للبرنامج"), handleBox.withTrimmedRight (26), 11.5f, t.text, juce::Justification::centred, true);
+        text (g, ar (u8"اسحب للبرنامج"), handleBox.withTrimmedLeft (26).withTrimmedRight (10),
+              11.5f, t.text, juce::Justification::centredRight, true);
     }
 
     g.restoreState();
@@ -762,6 +853,16 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
 
 // The company and the update control live behind the cherry in the header, so
 // nothing is squeezed into the footer where it cannot be read.
+void Editor::paintDragHint (juce::Graphics& g)
+{
+    if (! dragActive || dragOverDrop)
+        return;
+
+    const auto t = theme();
+    g.setColour (t.win.withAlpha (0.35f));
+    g.fillAll();
+}
+
 void Editor::paintInfoCard (juce::Graphics& g)
 {
     const auto t = theme();
@@ -782,26 +883,33 @@ void Editor::paintInfoCard (juce::Graphics& g)
 
     auto inner = card.reduced (18, 16);
 
-    // the cherry mark on its own, then the company name, and nothing under it
+    // the mark alone: the cherries from his own artwork, transparent, nothing
+    // written beside them and nothing under them
     if (cherries.isValid())
     {
-        const int h = 54;
+        const int h = 58;
         juce::Rectangle<float> m (0.0f, 0.0f, 0.0f, (float) h);
         m.setWidth (h * (float) cherries.getWidth() / (float) cherries.getHeight());
         m.setX ((float) inner.getRight() - m.getWidth());
         m.setY ((float) inner.getY());
         g.drawImage (cherries, m);
-
-        auto nameArea = inner.withRight ((int) m.getX() - 12).withHeight (34);
-        text (g, "FRTS Audio Labs", nameArea, 19.0f, t.text, juce::Justification::centredRight, true);
-        text (g, "Bimbo Stem", inner.withRight ((int) m.getX() - 12).withTrimmedTop (34).withHeight (22),
-              13.0f, t.textDim, juce::Justification::centredRight, true);
-        inner.removeFromTop (h + 12);
+        inner.removeFromTop (h + 10);
     }
 
     g.setColour (t.hair);
     g.fillRect (inner.getX(), inner.getY(), inner.getWidth(), 1);
     inner.removeFromTop (12);
+
+    {
+        backButton = juce::Rectangle<int> (inner.getX(), inner.getY(), 78, 24);
+        juce::Path bp;
+        bp.addRoundedRectangle (backButton.toFloat(), 6.0f);
+        g.setColour (t.panel);
+        g.fillPath (bp);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (backButton.toFloat().reduced (0.5f), 6.0f, 1.0f);
+        text (g, ar (u8"رجوع"), backButton, 12.0f, t.text, juce::Justification::centred, true);
+    }
 
     text (g, ar (u8"النسخة ") + "v" + juce::String (Processor::version),
          inner.removeFromTop (20), 13.0f, t.textDim, juce::Justification::centredRight);
@@ -833,6 +941,7 @@ void Editor::paintInfoCard (juce::Graphics& g)
         case Processor::updateDownloaded:  status = ar (u8"التحديث اتنزّل، جاهز يتثبت"); break;
         case Processor::updateInstalling:  status = ar (u8"هيتثبت لما تقفل البرنامج"); break;
         case Processor::updateFailed:      status = proc.updateNote(); break;
+        case Processor::updateCurrent:     status = ar (u8"انت على آخر نسخة"); break;
         default: break;
     }
 
@@ -840,20 +949,9 @@ void Editor::paintInfoCard (juce::Graphics& g)
         text (g, status, inner.removeFromTop (22), 12.0f,
               state == Processor::updateFailed ? juce::Colours::orange : t.text, juce::Justification::centredRight, true);
 
-    // the full reset is deliberate, so it lives here and asks once
-    resetButton = juce::Rectangle<int> (inner.getX(), inner.getBottom() - 40, inner.getWidth(), 38);
-    {
-        juce::Path bp;
-        bp.addRoundedRectangle (resetButton.toFloat(), 8.0f);
-        g.setColour (t.panel);
-        g.fillPath (bp);
-        g.setColour (resetConfirm ? juce::Colours::orange : t.hair);
-        g.drawRoundedRectangle (resetButton.toFloat().reduced (0.5f), 8.0f, 1.0f);
-        text (g, resetConfirm ? ar (u8"متأكد؟ دوس تاني") : ar (u8"رجّع البلاجن لأوله"),
-             resetButton, 12.5f, resetConfirm ? juce::Colours::orange : t.text, juce::Justification::centred, true);
-    }
-
-    checkButton = resetButton.withY (resetButton.getY() - 50);
+    // the check button sits at the foot of the card; the reset is out in the
+    // header where he can reach it without opening anything
+    checkButton = juce::Rectangle<int> (inner.getX(), inner.getBottom() - 40, inner.getWidth(), 38);
     {
         juce::Path bp;
         bp.addRoundedRectangle (checkButton.toFloat(), 8.0f);
@@ -904,35 +1002,56 @@ void Editor::mouseDown (const juce::MouseEvent& e)
     if (infoButton.contains (p))
     {
         infoOpen = ! infoOpen;
+        resetConfirm = false;
         repaint();
         return;
     }
 
+    // the card is a panel over the window: it takes the click and nothing under
+    // it is hit by accident
     if (infoOpen)
     {
-        if (! scrollBar.isEmpty() && scrollBar.expanded (4, 0).contains (p))
-    {
-        scrollDrag = true;
-        scrollDragStartY = p.y;
-        scrollDragStartScroll = scrollY;
-        return;
-    }
-
-    if (clearButton.contains (p))
-    {
-        proc.clearAll();
-        repaint();
-        return;
-    }
-
-    if (checkButton.contains (p))
-            proc.checkForUpdate();
-        else
+        if (backButton.contains (p))
             infoOpen = false;
+        else if (checkButton.contains (p))
+            proc.requestUpdateCheck();
+        else if (! scrollBar.isEmpty() && scrollBar.expanded (4, 0).contains (p))
+        {
+            scrollDrag = true;
+            scrollDragStartY = p.y;
+            scrollDragStartScroll = scrollY;
+        }
 
         repaint();
         return;
     }
+
+    // reset asks once, then does it
+    if (resetButton.contains (p))
+    {
+        if (resetConfirm)
+        {
+            proc.resetAll();
+            resetConfirm = false;
+        }
+        else
+        {
+            resetConfirm = true;
+        }
+
+        repaint();
+        return;
+    }
+
+    if (! reanalyseButton.isEmpty() && reanalyseButton.contains (p))
+    {
+        proc.reanalyse();
+        repaint();
+        return;
+    }
+
+    // anything else cancels a pending reset confirmation
+    if (resetConfirm) { resetConfirm = false; repaint(); }
 
     if (updateButton.contains (p))
     {
@@ -940,6 +1059,13 @@ void Editor::mouseDown (const juce::MouseEvent& e)
         if (state == Processor::updateAvailable)      proc.startUpdateDownload();
         else if (state == Processor::updateDownloaded) proc.startUpdateInstall();
         else                                          proc.dismissUpdate();
+        repaint();
+        return;
+    }
+
+    if (clearButton.contains (p))
+    {
+        proc.clearAll();
         repaint();
         return;
     }
@@ -960,10 +1086,27 @@ void Editor::mouseDown (const juce::MouseEvent& e)
     if (recArea.contains (p)) { toggleRecord(); return; }
     if (playArea.contains (p)) { proc.togglePlay(); repaint(); return; }
     if (fileArea.contains (p)) { openChooser(); return; }
+    if (dropArea.contains (p)) { openChooser(); return; }
 
     for (int i = 0; i < StemSeparator::numStems; ++i)
     {
         if (stemPlayArea[i].contains (p)) { proc.togglePlay (i); repaint(); return; }
+
+        if (! faderArea[i].isEmpty() && faderArea[i].contains (p))
+        {
+            dragFader = i;
+            const float x = (float) juce::jlimit (0, faderArea[i].getWidth(), p.x - faderArea[i].getX());
+            proc.setStemGain (i, 1.5f * x / (float) juce::jmax (1, faderArea[i].getWidth()));
+            repaint();
+            return;
+        }
+
+        if (! muteArea[i].isEmpty() && muteArea[i].contains (p))
+        {
+            proc.setStemMuted (i, ! proc.stemMuted (i));
+            repaint();
+            return;
+        }
 
         if (msArea[i].contains (p))
         {
@@ -995,6 +1138,15 @@ void Editor::startDragOut (int stem)
 
 void Editor::mouseDrag (const juce::MouseEvent& e)
 {
+    if (dragFader >= 0 && dragFader < StemSeparator::numStems && ! faderArea[dragFader].isEmpty())
+    {
+        const auto p = e.getPosition();
+        const float x = (float) juce::jlimit (0, faderArea[dragFader].getWidth(), p.x - faderArea[dragFader].getX());
+        proc.setStemGain (dragFader, 1.5f * x / (float) juce::jmax (1, faderArea[dragFader].getWidth()));
+        repaint();
+        return;
+    }
+
     if (scrollDrag)
     {
         const int contentH = 88 * StemSeparator::numStems;
@@ -1022,6 +1174,7 @@ void Editor::mouseDrag (const juce::MouseEvent& e)
 
 void Editor::mouseUp (const juce::MouseEvent&)
 {
+    dragFader = -1;
     dragStem = -1;
     scrollDrag = false;
 }
@@ -1040,9 +1193,34 @@ void Editor::openChooser()
 
 void Editor::loadAndSeparate (const juce::File& f)
 {
-    proc.loadFile (f);
-    proc.ensureWorkForTab (proc.activeTab.load());
-    repaint();
+    if (! proc.hasAudio())
+    {
+        proc.loadFile (f);
+        proc.ensureWorkForTab (proc.activeTab.load());
+        repaint();
+        return;
+    }
+
+    // something is already loaded, and taking the new file throws it and its
+    // stems away: he gets to say yes or no, once
+    auto opts = juce::MessageBoxOptions()
+                  .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                  .withTitle (ar (u8"فيه تراك محمّل"))
+                  .withMessage (ar (u8"تحميل ملف جديد هيمسح التراك الحالي والستيمات اللي اتعملت منه، إلا اللي سجلتها عندك. تحمّل الجديد؟"))
+                  .withButton (ar (u8"امسحه وحمّل الجديد"))
+                  .withButton (ar (u8"سيبه زي ما هو"));
+
+    juce::Component::SafePointer<Editor> safe (this);
+    juce::AlertWindow::showAsync (opts, [safe, f] (int result)
+    {
+        if (safe == nullptr || result != 1)
+            return;
+
+        safe->proc.clearAll();
+        safe->proc.loadFile (f);
+        safe->proc.ensureWorkForTab (safe->proc.activeTab.load());
+        safe->repaint();
+    });
 }
 
 void Editor::toggleRecord()
@@ -1057,6 +1235,26 @@ void Editor::toggleRecord()
         proc.startCapture();
     }
     repaint();
+}
+
+void Editor::fileDragEnter (const juce::StringArray& files, int, int)
+{
+    dragActive = ! files.isEmpty();
+    dragOverDrop = false;
+    repaint();
+}
+
+void Editor::fileDragExit (const juce::StringArray&)
+{
+    dragActive = false;
+    dragOverDrop = false;
+    repaint();
+}
+
+void Editor::fileDragMove (const juce::StringArray&, int x, int y)
+{
+    const bool over = dropArea.contains (x, y);
+    if (over != dragOverDrop) { dragOverDrop = over; repaint(); }
 }
 
 bool Editor::isInterestedInFileDrag (const juce::StringArray& files)
