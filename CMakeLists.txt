@@ -173,6 +173,8 @@ if (FRTS_BUILD_SHOT AND WIN32)
         JUCE_DISPLAY_SPLASH_SCREEN=0
         JUCE_REPORT_APP_USAGE=0
         JUCE_STANDALONE_APPLICATION=1
+        # the snapshot tool pumps the message loop while it waits for the analysis
+        JUCE_MODAL_LOOPS_PERMITTED=1
         FRTS_VERSION="${FRTS_BUILD_VERSION}")
 
     target_link_libraries(FRTSSHot PRIVATE
