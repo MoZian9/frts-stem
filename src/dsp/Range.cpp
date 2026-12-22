@@ -144,7 +144,11 @@ RangeInfo measureRange (const std::vector<std::vector<float>>& in, double rate)
     // dropped so a single mis-tracked frame cannot define the ceiling, and what is
     // left is still the hard limit rather than a narrower comfortable band
     const double totalWeight = std::accumulate (info.hist.begin(), info.hist.end(), 0.0);
-    const double guard = totalWeight * 0.005;
+    // Measured on real separated vocals: half a percent let a low instrument
+    // bleeding into the vocal stem set its floor two octaves under the singer.
+    // One and a half percent is still far below the weight a sung note carries,
+    // and it is what the ends are guarded with now.
+    const double guard = totalWeight * 0.015;
 
     int low = -1, high = -1;
     double acc = 0.0;
