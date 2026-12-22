@@ -6,6 +6,7 @@ namespace frts
 namespace
 {
     constexpr int pad = 14;
+    constexpr int topPad = 6;
     constexpr int rowGap = 10;
     constexpr int dropH = 66;
     constexpr int stemRowH = 34;
@@ -65,7 +66,9 @@ void MelodyPanel::text (juce::Graphics& g, const juce::String& s, juce::Rectangl
 
 void MelodyPanel::resized()
 {
-    auto a = getLocalBounds().reduced (pad);
+    auto a = getLocalBounds();
+    a.removeFromTop (topPad);
+    a = a.reduced (pad, 0).withTrimmedBottom (pad);
 
     dropArea = a.removeFromTop (dropH);
     a.removeFromTop (rowGap);
@@ -158,7 +161,9 @@ void MelodyPanel::paint (juce::Graphics& g)
 {
     const auto t = theme();
 
-    auto a = getLocalBounds().reduced (pad);
+    auto a = getLocalBounds();
+    a.removeFromTop (topPad);
+    a = a.reduced (pad, 0).withTrimmedBottom (pad);
 
     // ---- the melody itself ----
     auto drop = a.removeFromTop (dropH);
@@ -197,8 +202,6 @@ void MelodyPanel::paint (juce::Graphics& g)
 
     a.removeFromTop (rowGap);
 
-    a.removeFromTop (rowGap);
-
     // ---- where it sits, against the singer when one is loaded ----
     {
         auto strip = a.removeFromTop (rangeH);
@@ -222,10 +225,24 @@ void MelodyPanel::paint (juce::Graphics& g)
         return juce::String (keyName (root, minor)) + (minor ? " min" : " maj");
     };
 
-    text (g, fullKey (sourceRoot, proc.melodySourceMinor()), fromArea, 20.0f, t.text,
-          juce::Justification::centred, true);
-    text (g, fullKey (targetRoot, proc.melodyTargetMinor()), toArea, 20.0f,
-          proc.melodySemitones() == 0 ? t.textDim : t.accent, juce::Justification::centred, true);
+    // a key that is not known yet is an empty state, and an empty state speaks:
+    // a bordered cell with a dash in it, rather than a hyphen floating in space
+    const auto keyCell = [&] (juce::Rectangle<int> r, int root, bool minor, juce::Colour col)
+    {
+        g.setColour (t.panel);
+        g.fillRoundedRectangle (r.toFloat(), 6.0f);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 6.0f, 1.0f);
+
+        if (root < 0)
+            text (g, juce::String::fromUTF8 (u8"\u2014"), r, 18.0f, t.textMute, juce::Justification::centred);
+        else
+            text (g, fullKey (root, minor), r, 20.0f, col, juce::Justification::centred, true);
+    };
+
+    keyCell (fromArea, sourceRoot, proc.melodySourceMinor(), t.text);
+    keyCell (toArea, targetRoot, proc.melodyTargetMinor(),
+             proc.melodySemitones() == 0 ? t.textDim : t.accent);
 
     const auto button = [&] (juce::Rectangle<int> r, const juce::String& label, bool hot, bool on)
     {

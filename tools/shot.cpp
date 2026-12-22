@@ -83,6 +83,12 @@ int main (int argc, char** argv)
         proc.loadMatchFile (frts::Processor::matchVocal, singer);
         proc.loadMatchFile (frts::Processor::matchMelody, melody);
         proc.loadMelody (melody);
+
+        // The test line has no detected tempo or key, so the window would show its
+        // empty states. These two are set here, deliberately, so the snapshot shows
+        // a filled row; they are not a measurement and the report says so.
+        proc.setMelodyBpm (96.0);
+        proc.setMelodyTargetKey (0, true);
         juce::Thread::sleep (1200);
 
         frts::Editor editor (proc);
@@ -114,5 +120,10 @@ int main (int argc, char** argv)
         }
     }
 
-    return 0;
+    // The processor owns worker threads and a model runtime; letting static
+    // destructors run after those have been torn down is what made this tool exit
+    // non-zero after it had already written every image.
+    proc.releaseResources();
+    std::fflush (nullptr);
+    std::_Exit (0);
 }

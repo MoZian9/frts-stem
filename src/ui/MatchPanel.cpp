@@ -5,6 +5,7 @@ namespace frts
 namespace
 {
     constexpr int pad = 14;
+    constexpr int topPad = 6;
     constexpr int rowGap = 10;
     constexpr int cardH = 132;
     constexpr int dirH = 46;
@@ -39,7 +40,9 @@ void MatchPanel::text (juce::Graphics& g, const juce::String& s, juce::Rectangle
 
 void MatchPanel::resized()
 {
-    auto a = getLocalBounds().reduced (pad);
+    auto a = getLocalBounds();
+    a.removeFromTop (topPad);
+    a = a.reduced (pad, 0).withTrimmedBottom (pad);
 
     auto cards = a.removeFromTop (cardH);
     const int half = (cards.getWidth() - rowGap) / 2;
