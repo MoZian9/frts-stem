@@ -88,12 +88,19 @@ int main (int argc, char** argv)
         // empty states. These two are set here, deliberately, so the snapshot shows
         // a filled row; they are not a measurement and the report says so.
         // Wait for the real analysis rather than setting values by hand: the point
-        // of the snapshot is to show what the build works out, and if the models are
-        // missing the cells say so instead of showing a number nobody measured.
-        for (int i = 0; i < 200 && ! proc.getAnalysis().valid; ++i)
-            juce::Thread::sleep (100);
+        // of the snapshot is to show what the build works out. The message loop has
+        // to be pumped while waiting, because the work that fills the cells is
+        // dispatched through it, and a snapshot taken without pumping shows the
+        // empty states of a window that simply had not been given a chance to fill.
+        auto* mm = juce::MessageManager::getInstance();
+        for (int i = 0; i < 300; ++i)
+        {
+            mm->runDispatchLoopUntil (100);
+            if (proc.getAnalysis().valid && proc.melodySourceRoot() >= 0)
+                break;
+        }
 
-        juce::Thread::sleep (400);
+        mm->runDispatchLoopUntil (300);
 
         frts::Editor editor (proc);
         editor.setSize (960, 600);
