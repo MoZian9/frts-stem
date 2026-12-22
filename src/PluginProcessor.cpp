@@ -782,8 +782,34 @@ void Processor::analyseAsync()
 
 Analysis Processor::getAnalysis() const
 {
-    const juce::ScopedLock sl (stemLock);
-    return analysis;
+    Analysis a;
+    {
+        const juce::ScopedLock sl (stemLock);
+        a = analysis;
+    }
+
+    a.bpm *= tempoScale.load();
+
+    if (keyShift.load() != 0)
+    {
+        a.keyIndex = ((a.keyIndex + 3 * keyShift.load()) % 12 + 12) % 12;
+        a.minor = ! a.minor;
+    }
+
+    return a;
+}
+
+void Processor::nudgeTempo (bool doubleIt)
+{
+    const double next = tempoScale.load() * (doubleIt ? 2.0 : 0.5);
+
+    if (next >= 0.24 && next <= 4.1)
+        tempoScale = next;
+}
+
+void Processor::toggleRelativeKey()
+{
+    keyShift = keyShift.load() == 0 ? 1 : 0;
 }
 
 juce::String Processor::loadedMeta() const
