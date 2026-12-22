@@ -1346,7 +1346,10 @@ void Processor::renderMelodyNow (int generation)
 
     const double fromBpm = melSourceBpm.load();
     const double toBpm = melTargetBpm.load();
-    const double speed = (fromBpm > 1.0 && toBpm > 1.0) ? toBpm / fromBpm : 1.0;
+    // a tempo, not a period: the same guard the window uses, because a bad ratio
+    // here stretches the melody as well as mislabelling it
+    const bool plausible = fromBpm >= 20.0 && fromBpm <= 300.0 && toBpm >= 20.0 && toBpm <= 300.0;
+    const double speed = plausible ? toBpm / fromBpm : 1.0;
 
     auto out = transposeMelody (in, rate, { (float) melSemitones.load(), speed });
 

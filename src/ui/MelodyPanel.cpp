@@ -337,8 +337,11 @@ void MelodyPanel::paint (juce::Graphics& g)
 
     // the tempo it arrived at, said once and small: one tempo on screen, and where
     // it came from beside it
+    // only when it is a tempo at all: a short clip can make the tracker report a
+    // period rather than a rate, and a wrong number beside the tempo is worse than
+    // no number
     const double sourceBpm = proc.melodySourceBpm();
-    if (sourceBpm > 0.0)
+    if (sourceBpm >= 20.0 && sourceBpm <= 300.0)
         text (g, ar (u8"\u0645\u0646 ") + juce::String (sourceBpm, 1), sourceArea, 11.5f, t.textMute,
               juce::Justification::centredLeft);
 
