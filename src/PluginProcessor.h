@@ -95,6 +95,7 @@ public:
     // A WAV of that stem on disk, ready to drag into the host. Written once
     // after separation, rewritten only if the mono/stereo choice changed.
     juce::File stemWavFile (int i);
+    bool saveStemTo (int i, const juce::File& dest);
 
     void ensureWorkForTab (int tab);   // run the work the chosen tab stands for
     void startSeparation();

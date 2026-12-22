@@ -66,7 +66,7 @@ void Editor::paint (juce::Graphics& g)
     // every hit area is rebuilt each frame, so a control that is not on screen
     // cannot be clicked where it used to be
     dropArea = {}; fileArea = {}; recArea = {}; playArea = {}; clearButton = {}; pickButton = {}; checkButton = {}; infoButton = {}; resetButton = {};
-    for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; stemPlayArea[i] = {}; }
+    for (int i = 0; i < StemSeparator::numStems; ++i) { handleArea[i] = {}; msArea[i] = {}; stemPlayArea[i] = {}; saveArea[i] = {}; }
 
     const int tab = proc.activeTab.load();
 
@@ -647,6 +647,16 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
         // play this stem
         auto play = inner.removeFromLeft (42).withSizeKeepingCentre (34, 34);
         stemPlayArea[i] = play;
+
+        // every stem can be saved as well as dragged, in the same place it is
+        // dragged from
+        auto save = inner.removeFromLeft (60).withSizeKeepingCentre (56, 26);
+        saveArea[i] = save;
+        g.setColour (t.panel);
+        g.fillRoundedRectangle (save.toFloat(), 6.0f);
+        g.setColour (t.hair);
+        g.drawRoundedRectangle (save.toFloat().reduced (0.5f), 6.0f, 1.0f);
+        text (g, ar (u8"حفظ"), save, 12.0f, t.text, juce::Justification::centred, true);
         const bool thisOne = proc.isPlaying() && proc.previewStem() == i;
         g.setColour (thisOne ? t.accent : t.hair);
         g.drawEllipse (play.toFloat().reduced (0.5f), 1.0f);
@@ -1127,6 +1137,9 @@ void Editor::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+        if (saveArea[i].contains (p)) { saveStem (i); return; }
+
     if (clearButton.contains (p))
     {
         proc.clearAll();
@@ -1190,6 +1203,32 @@ void Editor::mouseDown (const juce::MouseEvent& e)
         for (int i = 0; i < StemSeparator::numStems; ++i)
             if (handleArea[i].contains (p)) { dragStem = i; return; }
     }
+}
+
+void Editor::saveStem (int stem)
+{
+    if (! proc.hasStems() || stem < 0 || stem >= StemSeparator::numStems)
+        return;
+
+    const auto suggested = juce::File::getSpecialLocation (juce::File::userMusicDirectory)
+                               .getChildFile (proc.stemWavFile (stem).getFileName());
+
+    stemSaver = std::make_unique<juce::FileChooser> (ar (u8"حفظ الستيم"), suggested, "*.wav");
+
+    stemSaver->launchAsync (juce::FileBrowserComponent::saveMode
+                            | juce::FileBrowserComponent::canSelectFiles
+                            | juce::FileBrowserComponent::warnAboutOverwriting,
+                            [this, stem] (const juce::FileChooser& fc)
+                            {
+                                auto f = fc.getResult();
+                                if (f == juce::File())
+                                    return;
+
+                                if (! f.hasFileExtension ("wav"))
+                                    f = f.withFileExtension ("wav");
+
+                                proc.saveStemTo (stem, f);
+                            });
 }
 
 void Editor::startDragOut (int stem)

@@ -595,6 +595,15 @@ int Processor::stemFileChannels (int i)
     return ch;
 }
 
+bool Processor::saveStemTo (int i, const juce::File& dest)
+{
+    const auto made = stemWavFile (i);
+    if (! made.existsAsFile() || dest.getFullPathName().isEmpty())
+        return false;
+
+    return made.copyFileTo (dest);
+}
+
 juce::File Processor::stemWavFile (int i)
 {
     const int idx = juce::jlimit (0, 3, i);

@@ -55,15 +55,17 @@ private:
 
     void openChooser();
     void startDragOut (int stem);
+    void saveStem (int stem);
     void toggleRecord();
     void loadAndSeparate (const juce::File& f);
 
+    std::unique_ptr<juce::FileChooser> stemSaver;
     juce::FileChooser chooser { juce::String::fromUTF8 (u8"\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0644\u0641 \u0635\u0648\u062a\u064a"),
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
 
     std::unique_ptr<MelodyPanel> melody;
     juce::Rectangle<int> tabArea[4], themeArea[3], dropArea, fileArea, recArea, playArea,
-                         pickButton, handleArea[4], msArea[4], stemPlayArea[4], updateButton, checkButton, infoButton, clearButton, resetButton,
+                         pickButton, handleArea[4], msArea[4], stemPlayArea[4], saveArea[4], updateButton, checkButton, infoButton, clearButton, resetButton,
                          backButton, reanalyseButton, muteArea[4], faderArea[4], tempoUp, tempoDown, keyRel;
     bool dragActive = false, dragOverDrop = false;
     int  pendingLoad = -1;                 // 1 = replace the loaded track, 0 = keep it
