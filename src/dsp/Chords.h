@@ -1,0 +1,33 @@
+// Chord detection for a melody: which chord, in what order, and where.
+//
+// No model and no network: a chroma profile from the audio, twenty-four chord
+// templates, and a Viterbi pass so a chord holds until the music actually moves.
+// The beat grid comes from the tempo the analyser already found, so this does not
+// carry a second beat tracker.
+//
+// JUCE-free so the harness compiles it on its own and scores it.
+
+#pragma once
+
+#include <vector>
+
+namespace frts
+{
+
+struct ChordSegment
+{
+    int root = 0;          // 0 = C, 1 = C#, ...
+    bool minor = false;
+    double start = 0.0;    // seconds
+    double end = 0.0;
+};
+
+// `channels` is planar. Returns the chords in order, with their spans. An empty
+// result means nothing harmonic was found, not that the audio was silent.
+std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& channels,
+                                        double sampleRate,
+                                        double bpm);
+
+const char* chordRootName (int root);   // "C", "F#", ...
+}
+
