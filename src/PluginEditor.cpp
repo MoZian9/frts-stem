@@ -829,8 +829,10 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
     {
         case Processor::updateAvailable:
             title = ar (u8"Update ready");
-            line  = ar (u8"Downloading");
-            button = ar (u8"Download now");
+            // the only note this state carries is the two halves disagreeing:
+            // "App 1.5.11 · plugin 1.5.12", which the click puts right
+            line  = proc.updateNote();
+            button = ar (u8"Update now");
             break;
         case Processor::updateDownloading:
             title = ar (u8"Downloading");
@@ -903,7 +905,8 @@ void Editor::paintFooter (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (t.hair);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1);
 
-    text (g, "v" + juce::String (Processor::version) + " · VST3", r.reduced (pad, 0), 12.5f, t.textMute, juce::Justification::centredLeft);
+    text (g, "v" + juce::String (Processor::version) + (proc.runningStandalone() ? " · APP" : " · VST3"),
+          r.reduced (pad, 0), 12.5f, t.textMute, juce::Justification::centredLeft);
 }
 
 // The company and the update control live behind the cherry in the header, so

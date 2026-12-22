@@ -3,11 +3,14 @@
 #include "ed25519.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <memory>
+#include <vector>
 
 #if JUCE_WINDOWS
  #include <windows.h>
  #include <shellapi.h>
+ #include <winver.h>
  #pragma comment(lib, "shell32.lib")
+ #pragma comment(lib, "version.lib")
 #endif
 
 namespace frts
@@ -164,6 +167,61 @@ namespace
 
         return {};
     }
+
+   #if JUCE_WINDOWS
+    void copyWide (WCHAR* dest, size_t cap, const juce::String& text)
+    {
+        const auto* src = text.toWideCharPointer();
+        size_t i = 0;
+        for (; i + 1 < cap && src[i] != 0; ++i)
+            dest[i] = src[i];
+        dest[i] = 0;
+    }
+
+    // The balloon is tied to a tray icon, and a tray icon has to belong to a
+    // window. This one is a message-only window of the host process: it shows the
+    // notification and takes itself down when the balloon has had its time.
+    LRESULT CALLBACK balloonProc (HWND h, UINT msg, WPARAM w, LPARAM l)
+    {
+        if (msg == WM_TIMER)
+        {
+            KillTimer (h, 1);
+            NOTIFYICONDATAW nid {};
+            nid.cbSize = sizeof (nid);
+            nid.hWnd = h;
+            nid.uID = 1;
+            Shell_NotifyIconW (NIM_DELETE, &nid);
+            return 0;
+        }
+        return DefWindowProcW (h, msg, w, l);
+    }
+
+    HWND balloonWindow()
+    {
+        static HWND hwnd = nullptr;
+        if (hwnd != nullptr)
+            return hwnd;
+
+        static bool registered = false;
+        if (! registered)
+        {
+            WNDCLASSEXW wc {};
+            wc.cbSize = sizeof (wc);
+            wc.lpfnWndProc = balloonProc;
+            wc.hInstance = GetModuleHandleW (nullptr);
+            wc.lpszClassName = L"BimboStemBalloon";
+            if (RegisterClassExW (&wc) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS)
+                registered = true;
+        }
+
+        if (! registered)
+            return nullptr;
+
+        hwnd = CreateWindowExW (0, L"BimboStemBalloon", L"Bimbo Stem", 0, 0, 0, 0, 0,
+                                HWND_MESSAGE, nullptr, GetModuleHandleW (nullptr), nullptr);
+        return hwnd;
+    }
+   #endif
 }
 
 juce::File Updater::dataDir()      { return appDir(); }
@@ -183,6 +241,73 @@ juce::File Updater::moduleFile()   { return ownModule(); }
 juce::File Updater::updaterExe()   { return appDir().getChildFile ("bin").getChildFile ("BimboStemUpdater.exe"); }
 
 juce::String Updater::installedVersion() { return JUCE_STRINGIFY (FRTS_VERSION); }
+
+juce::File Updater::standaloneExe()
+{
+    return appDir().getChildFile ("Bimbo Stem.exe");
+}
+
+juce::String Updater::fileVersion (const juce::File& f)
+{
+   #if JUCE_WINDOWS
+    if (! f.existsAsFile())
+        return {};
+
+    const auto full = f.getFullPathName();
+    const auto* path = full.toWideCharPointer();
+    DWORD ignored = 0;
+    const DWORD size = GetFileVersionInfoSizeW (path, &ignored);
+    if (size == 0)
+        return {};
+
+    std::vector<char> buf ((size_t) size);
+    if (! GetFileVersionInfoW (path, 0, size, buf.data()))
+        return {};
+
+    VS_FIXEDFILEINFO* info = nullptr;
+    UINT len = 0;
+    if (! VerQueryValueW (buf.data(), L"\\", (LPVOID*) &info, &len) || info == nullptr || len == 0)
+        return {};
+
+    const int a = (int) (info->dwFileVersionMS >> 16);
+    const int b = (int) (info->dwFileVersionMS & 0xffff);
+    const int c = (int) (info->dwFileVersionLS >> 16);
+    const int d = (int) (info->dwFileVersionLS & 0xffff);
+
+    juce::String v = juce::String (a) + "." + juce::String (b);
+    if (c > 0 || d > 0) v << "." << c;
+    if (d > 0)             v << "." << d;
+    return v;
+   #else
+    juce::ignoreUnused (f);
+    return {};
+   #endif
+}
+
+void Updater::notify (const juce::String& title, const juce::String& body)
+{
+   #if JUCE_WINDOWS
+    auto hwnd = balloonWindow();
+    if (hwnd == nullptr)
+        return;
+
+    NOTIFYICONDATAW nid {};
+    nid.cbSize = sizeof (nid);
+    nid.hWnd = hwnd;
+    nid.uID = 1;
+    nid.uFlags = NIF_INFO | NIF_ICON | NIF_MESSAGE;
+    nid.uCallbackMessage = WM_APP + 1;
+    nid.hIcon = LoadIconW (nullptr, IDI_APPLICATION);
+    nid.dwInfoFlags = NIIF_INFO;
+    copyWide (nid.szInfoTitle, sizeof (nid.szInfoTitle) / sizeof (WCHAR), title);
+    copyWide (nid.szInfo, sizeof (nid.szInfo) / sizeof (WCHAR), body);
+
+    if (Shell_NotifyIconW (NIM_ADD, &nid))
+        SetTimer (hwnd, 1, 12000, nullptr);     // the balloon goes, and the icon with it
+   #else
+    juce::ignoreUnused (title, body);
+   #endif
+}
 
 juce::String Updater::fetch (Manifest& out)
 {

@@ -55,5 +55,13 @@ public:
     static void settleOnStart();
     static void cleanupStaging();
     static juce::String installedVersion();
+
+    // The other half of the install: the app next to the plugin. The two are one
+    // version; when they are not, the one that is running says so.
+    static juce::File standaloneExe();
+    static juce::String fileVersion (const juce::File& f);   // empty when the file has none
+
+    // A Windows notification, raised from whichever half found the update.
+    static void notify (const juce::String& title, const juce::String& body);
 };
 }

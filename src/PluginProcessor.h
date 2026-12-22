@@ -264,6 +264,7 @@ private:
     std::atomic<float> upProgress { 0.0f };
     std::atomic<bool> upStop { false };
     std::atomic<bool> upCheckRequest { false };
+    std::atomic<bool> upNotified { false };   // one notification per version found
     std::unique_ptr<std::thread> upWorker;
     std::unique_ptr<std::thread> upDownload;
     mutable juce::CriticalSection upLock;

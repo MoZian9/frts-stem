@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.5.11"
+  VERSION: "1.5.12"
 
 jobs:
   build:
@@ -237,9 +237,14 @@ jobs:
           Get-Content update.json
           gh release upload "v$env:VERSION" update.json --clobber
 
+  # The updater is the part he cares most about, so it is proved here instead of
+  # argued for: the version he actually has is installed from the release feed,
+  # this build is offered to it through the same code path a real release uses,
+  # and both halves have to come out at the new version. It runs on every branch:
+  # the manifest is signed with the real key and served from the runner, so
+  # nothing has to be published to test an update.
   update-roundtrip:
     needs: build
-    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -250,17 +255,23 @@ jobs:
           name: setup
           path: incoming
 
-      - name: Install it the way the user's machine has it
+      - name: Install the version he has, from the release he would have installed
         shell: pwsh
         run: |
-          $setup = Get-ChildItem incoming -Filter *.exe | Select-Object -First 1
-          if ($null -eq $setup) { throw "no setup came from the build" }
-          Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $dll = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
-          if (!(Test-Path $dll)) { throw "the module was not installed at $dll" }
-          Write-Host "installed: $((Get-Item $dll).VersionInfo.FileVersion), written $((Get-Item $dll).LastWriteTimeUtc.ToString('o'))"
+          $prev = "1.5.11"
+          $url = "https://github.com/MoZian9/frts-stem/releases/download/v$prev/Bimbo-Stem-Setup-$prev.exe"
+          Invoke-WebRequest -Uri $url -OutFile "previous-setup.exe"
+          Start-Process -FilePath "$PWD\previous-setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
 
-      - name: Check the live update feed, then let the plugin's own update code run
+          $dll = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
+          $app = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\Bimbo Stem.exe"
+          if (!(Test-Path $dll)) { throw "the previous version was not installed at $dll" }
+          if (!(Test-Path $app)) { throw "the previous version installed no app at $app" }
+          $before = (Get-Item $dll).VersionInfo.FileVersion
+          Write-Host "before the update: plugin $before, app $((Get-Item $app).VersionInfo.FileVersion)"
+          if ($before -like "$env:VERSION*") { throw "the version he has and this build are both $before, so the round trip would prove nothing" }
+
+      - name: Serve this build behind a signed manifest
         shell: pwsh
         env:
           FRTS_SIGNING_KEY: ${{ secrets.FRTS_SIGNING_KEY }}
@@ -268,26 +279,39 @@ jobs:
           if (-not $env:FRTS_SIGNING_KEY) { throw "FRTS_SIGNING_KEY is not set" }
           python -m pip install --quiet cryptography
           New-Item -ItemType Directory -Force -Path serve | Out-Null
+          $setup = Get-ChildItem incoming -Filter *.exe | Select-Object -First 1
+          if ($null -eq $setup) { throw "no setup came from the build" }
+          Copy-Item $setup.FullName "serve\Bimbo-Stem-Setup-$env:VERSION.exe" -Force
+          python tools/sign_manifest.py --version $env:VERSION --setup "serve\Bimbo-Stem-Setup-$env:VERSION.exe" --out serve/update.json --base-url "http://127.0.0.1:8765"
+          if ($LASTEXITCODE -ne 0) { throw "the manifest was not signed" }
+          Start-Process -FilePath "python" -ArgumentList "-m","http.server","8765","--directory","serve" -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          $code = (Invoke-WebRequest -Uri "http://127.0.0.1:8765/update.json").StatusCode
+          if ($code -ne 200) { throw "the manifest is not being served ($code)" }
+          Write-Host "serving this build as $env:VERSION"
 
-          # The feed the plugin reads, checked as a user's machine would check it:
-          # the manifest's signature, then the installer URL it names, then the
-          # bytes and their hash. A manifest that points at the wrong repository or
-          # a missing asset fails here instead of on his machine.
-          # the release this run just published may take a moment to become "latest"
+      # On main the real feed is checked too, the way an installed copy reads it:
+      # signature, the installer URL it names, the bytes and their hash. A manifest
+      # that points at the wrong repository fails here instead of on his machine.
+      - name: On main, check the live feed an installed copy reads
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          FRTS_SIGNING_KEY: ${{ secrets.FRTS_SIGNING_KEY }}
+        run: |
           $ok = $false
           for ($i = 0; $i -lt 6; $i++) {
-            python tools/live_manifest.py --download --emit serve/update.json --version 9.9.9 --expect-version $env:VERSION
+            python tools/live_manifest.py --download --expect-version $env:VERSION
             if ($LASTEXITCODE -eq 0) { $ok = $true; break }
             Start-Sleep -Seconds 30
           }
           if (-not $ok) { throw "the live update feed cannot be used by an installed copy" }
 
-          Start-Process -FilePath "python" -ArgumentList "-m","http.server","8765","--directory","serve" -WindowStyle Hidden
-          Start-Sleep -Seconds 3
-
-          # the same real installer, advertised as a newer version, so the installed
-          # build treats it as an update and takes the whole path
-          $env:FRTS_MANIFEST_URL = "http://127.0.0.1:8765/update.json"
+      - name: The installed build finds it and starts the helper
+        shell: pwsh
+        env:
+          FRTS_MANIFEST_URL: "http://127.0.0.1:8765/update.json"
+        run: |
           $bundle = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3"
           $dll = "$bundle\Contents\x86_64-win\Bimbo Stem.vst3"
 
@@ -306,42 +330,60 @@ jobs:
           $h = [Ldr2]::LoadLibraryW($dll)
           if ($h -eq [IntPtr]::Zero) { throw "LoadLibrary failed with error $([Ldr2]::GetLastError())" }
           $entry = [Ldr2]::GetProcAddress($h, "FRTSSelfTestUpdate")
-          if ($entry -eq [IntPtr]::Zero) { throw "the module has no FRTSSelfTestUpdate entry point" }
+          if ($entry -eq [IntPtr]::Zero) { throw "the installed module has no FRTSSelfTestUpdate entry point" }
 
           $fn = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($entry, [SelfTestFn])
           $code = $fn.Invoke()
-          Write-Host "the plugin's update path returned $code"
+          Write-Host "the installed build's update path returned $code"
           $staging = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\updates"
           if (Test-Path "$staging\selftest.log") { Get-Content "$staging\selftest.log" }
-          if ($code -ne 0) { throw "the plugin's update path returned $code (0 means the helper was started)" }
-          # the helper waits for this process to close, so it gets its chance next
+          if ($code -ne 0) { throw "the update path returned $code (0 means the helper was started)" }
+          # the helper waits for this process to close, so it gets its turn next
 
       - name: The helper installs it once the host has closed
         shell: pwsh
         run: |
           $staging = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\updates"
-          for ($i = 0; $i -lt 60; $i++) {
+          $installed = $false
+          for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Seconds 5
             if (Test-Path "$staging\install.log") {
-              if ((Get-Content "$staging\install.log" -Raw) -match "update installed") { break }
+              if ((Get-Content "$staging\install.log" -Raw) -match "update installed") { $installed = $true; break }
             }
+            if (Test-Path "$staging\install-failed.txt") { break }
           }
 
           if (Test-Path "$staging\install.log") { Write-Host "--- helper log"; Get-Content "$staging\install.log" }
           if (Test-Path "$staging\install-failed.txt") { throw "the helper reported a failure: $(Get-Content "$staging\install-failed.txt" -Raw)" }
-          if (!(Test-Path "$staging\install.log")) { throw "the helper never ran: no install.log at $staging" }
+          if (! $installed) { throw "the helper never finished: no 'update installed' in install.log" }
 
           $log = Get-Content "$staging\install.log" -Raw
           if ($log -notmatch "kept the previous build") { throw "the helper did not keep the build it replaced" }
           if ($log -notmatch "setup finished with code 0") { throw "the setup did not finish cleanly" }
-          if ($log -notmatch "update installed") { throw "the helper did not report the update as installed" }
           if (!(Test-Path "$staging\previous\Bimbo Stem.vst3")) { throw "the previous build was not kept" }
 
-          $installed = (Get-Item "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3").VersionInfo.FileVersion
-          Write-Host "installed after the update: $installed"
-          if ($installed -notlike "$env:VERSION*") { throw "the installed module reports $installed, expected $env:VERSION" }
+          # both halves, from one update, on one version
+          $dll = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
+          $app = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\Bimbo Stem.exe"
+          $vst3 = (Get-Item $dll).VersionInfo.FileVersion
+          $appv = (Get-Item $app).VersionInfo.FileVersion
+          Write-Host "after the update: plugin $vst3, app $appv"
+          if ($vst3 -notlike "$env:VERSION*") { throw "the plugin reports $vst3, expected $env:VERSION" }
+          if ($appv -notlike "$env:VERSION*") { throw "the app reports $appv, expected $env:VERSION" }
 
-          Write-Host "UPDATE ROUND TRIP OK: live feed verified, installer downloaded and hash-checked, host waited for, setup installed silently, previous build kept, $env:VERSION in place"
+          # and the new module still loads
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Ldr3 {
+            [DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)]
+            public static extern IntPtr LoadLibraryW(string p);
+          }
+          "@
+          $h = [Ldr3]::LoadLibraryW($dll)
+          if ($h -eq [IntPtr]::Zero) { throw "the updated module does not load (error $([Ldr3]::GetLastError()))" }
+
+          Write-Host "UPDATE ROUND TRIP OK: the installed build found $env:VERSION, verified its signature and hash, waited for its host to close, installed it silently, kept the previous build, and left the plugin and the app both on $env:VERSION"
 
   # Off the critical path on purpose: no job needs this one, and nothing here can
   # stop a release. It answers one question -- did separation get worse -- with a

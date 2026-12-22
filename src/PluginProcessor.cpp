@@ -104,17 +104,33 @@ Processor::Processor()
                 ticks = 0;
                 checkForUpdate();
 
-                // a found update is fetched and handed over without waiting for a
-                // click: the helper installs it once the host has closed
+                // He asked for a notification first, not a silent install: the
+                // check says there is a newer version, the window shows the card
+                // and Windows shows a balloon, and nothing is fetched until he
+                // presses the button. The silent path is still here for the day
+                // he says he wants it: set FRTS_SILENT_UPDATE=1.
+                const auto* silentEnv = std::getenv ("FRTS_SILENT_UPDATE");
+                const bool silent = silentEnv != nullptr && *silentEnv != 0 && *silentEnv != '0';
+
                 if (upState.load() == updateAvailable)
                 {
-                    startUpdateDownload();
+                    if (silent)
+                    {
+                        startUpdateDownload();
 
-                    if (upDownload && upDownload->joinable())
-                        upDownload->join();
+                        if (upDownload && upDownload->joinable())
+                            upDownload->join();
+                    }
+                    else if (! upNotified.exchange (true))
+                    {
+                        const auto v = updateVersion();
+                        Updater::notify ("Bimbo Stem", v.isNotEmpty()
+                                                          ? "Version " + v + " is ready to install"
+                                                          : juce::String ("An update is ready to install"));
+                    }
                 }
 
-                if (upState.load() == updateDownloaded && ! upStop.load())
+                if (silent && upState.load() == updateDownloaded && ! upStop.load())
                     startUpdateInstall();
             }
 
@@ -181,7 +197,14 @@ void Processor::checkForUpdate()
         upNote = {};
     }
 
-    if (m.version == juce::String (version))
+    // The plugin and the app are one install and one version. If the file next to
+    // this one is a different version, the older half says so and offers the
+    // update rather than letting him run the two mixed.
+    const auto mine  = juce::String (version);
+    const auto other = Updater::fileVersion (Updater::standaloneExe());
+    const bool halvesDisagree = other.isNotEmpty() && other != mine;
+
+    if (m.version == mine && ! halvesDisagree)
     {
         // already current: say so instead of fetching the release again
         {
@@ -190,6 +213,11 @@ void Processor::checkForUpdate()
         }
         upState = updateCurrent;
         return;
+    }
+
+    {
+        const juce::ScopedLock sl (upLock);
+        upNote = halvesDisagree ? ("App " + other + " \xc2\xb7 plugin " + mine) : juce::String();
     }
 
     upState = updateAvailable;
