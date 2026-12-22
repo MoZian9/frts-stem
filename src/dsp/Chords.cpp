@@ -13,12 +13,16 @@ namespace
     // spelled out rather than M_PI, which MSVC does not define without a macro
     constexpr double pi = 3.14159265358979323846;
 
-    constexpr int fftOrder = 12;                 // 4096
+    constexpr int fftOrder = 13;                 // 8192: a longer window for a stabler profile
     constexpr int fftSize = 1 << fftOrder;
-    constexpr int hop = 1024;
+    constexpr int hop = 2048;
     constexpr double lowestHz = 65.0;            // C2
-    constexpr double highestHz = 2000.0;
-    constexpr int templates = 24;
+    constexpr double highestHz = 4000.0;
+    constexpr double bassHz = 260.0;             // below this is the bass, which names the root
+    // triads first, then the sevenths: a triad template cannot describe a seventh
+    // chord, and in real music that is most of what is playing
+    constexpr int kinds = 5;          // maj, min, 7, m7, maj7
+    constexpr int templates = 12 * kinds;
 
     void fft (std::vector<std::complex<float>>& a, bool inverse)
     {
@@ -53,9 +57,62 @@ namespace
 
     // One chroma frame per hop: magnitude summed into the twelve pitch classes,
     // weighted by frequency so the bass does not dominate the profile.
-    std::vector<std::array<double, 12>> chroma (const std::vector<float>& mono, double sr)
+    struct Profile { std::array<double, 12> all {}, bass {}; };
+
+    // A tuning offset in cents: the average distance of the strongest partials from
+    // equal temperament. Records are not always at A440, and a few cents of drift
+    // smears every pitch class into its neighbours.
+    double estimateTuning (const std::vector<float>& mono, double sr)
     {
-        std::vector<std::array<double, 12>> frames;
+        if (mono.size() < (size_t) fftSize)
+            return 0.0;
+
+        std::vector<double> window ((size_t) fftSize);
+        for (int i = 0; i < fftSize; ++i)
+            window[(size_t) i] = 0.5 - 0.5 * std::cos (2.0 * pi * i / (fftSize - 1));
+
+        std::vector<std::complex<float>> buf ((size_t) fftSize);
+        double sumSin = 0.0, sumCos = 0.0;
+
+        for (size_t start = 0; start + (size_t) fftSize <= mono.size(); start += (size_t) hop * 4)
+        {
+            for (int i = 0; i < fftSize; ++i)
+                buf[(size_t) i] = { (float) (mono[start + (size_t) i] * window[(size_t) i]), 0.0f };
+
+            fft (buf, false);
+
+            for (int bin = 1; bin < fftSize / 2; ++bin)
+            {
+                const double hz = (double) bin * sr / (double) fftSize;
+                if (hz < lowestHz || hz > 1500.0)
+                    continue;
+
+                const double mag = std::abs (buf[(size_t) bin]);
+                if (mag <= 0.0)
+                    continue;
+
+                const double midi = 69.0 + 12.0 * std::log2 (hz / 440.0);
+                const double frac = midi - std::floor (midi);
+                const double angle = 2.0 * pi * frac;
+
+                sumSin += mag * std::sin (angle);
+                sumCos += mag * std::cos (angle);
+            }
+        }
+
+        if (sumSin == 0.0 && sumCos == 0.0)
+            return 0.0;
+
+        double frac = std::atan2 (sumSin, sumCos) / (2.0 * pi);
+        if (frac > 0.5) frac -= 1.0;
+        if (frac < -0.5) frac += 1.0;
+
+        return frac * 100.0;             // cents
+    }
+
+    std::vector<Profile> chroma (const std::vector<float>& mono, double sr, double tuningCents)
+    {
+        std::vector<Profile> frames;
         if (mono.size() < (size_t) fftSize)
             return frames;
 
@@ -72,8 +129,7 @@ namespace
 
             fft (buf, false);
 
-            std::array<double, 12> frame {};
-            frame.fill (0.0);
+            Profile frame;
 
             for (int bin = 1; bin < fftSize / 2; ++bin)
             {
@@ -85,14 +141,26 @@ namespace
                 if (mag <= 0.0)
                     continue;
 
-                const double midi = 69.0 + 12.0 * std::log2 (hz / 440.0);
-                const int pitch = ((int) std::llround (midi)) % 12;
-                frame[(size_t) ((pitch + 12) % 12)] += mag;
+                const double midi = 69.0 + 12.0 * std::log2 (hz / 440.0) - tuningCents / 100.0;
+                const int pitch = (int) std::llround (midi);
+                const int pc = ((pitch % 12) + 12) % 12;
+
+                // the low octaves are quieter than the harmonics above them, so
+                // they are weighted up rather than drowned out
+                const double weight = midi < 60.0 ? 2.0 : 1.0;
+                frame.all[(size_t) pc] += weight * mag;
+
+                if (hz < bassHz)
+                    frame.bass[(size_t) pc] += mag;
             }
 
-            const double norm = std::sqrt (std::inner_product (frame.begin(), frame.end(), frame.begin(), 0.0));
+            const double norm = std::sqrt (std::inner_product (frame.all.begin(), frame.all.end(), frame.all.begin(), 0.0));
             if (norm > 0.0)
-                for (auto& v : frame) v /= norm;
+                for (auto& v : frame.all) v /= norm;
+
+            const double bassNorm = std::sqrt (std::inner_product (frame.bass.begin(), frame.bass.end(), frame.bass.begin(), 0.0));
+            if (bassNorm > 0.0)
+                for (auto& v : frame.bass) v /= bassNorm;
 
             frames.push_back (frame);
         }
@@ -103,15 +171,22 @@ namespace
     std::vector<std::array<double, 12>> makeTemplates()
     {
         std::vector<std::array<double, 12>> out;
-        for (int root = 0; root < 12; ++root)
+
+        for (int kind = 0; kind < kinds; ++kind)
         {
-            for (int kind = 0; kind < 2; ++kind)
+            for (int root = 0; root < 12; ++root)
             {
                 std::array<double, 12> v {};
                 v.fill (0.0);
                 v[(size_t) root] = 1.0;
-                v[(size_t) ((root + (kind == 0 ? 4 : 3)) % 12)] = 0.8;
+
+                const int third = (kind == 1 || kind == 3) ? 3 : 4;
+                v[(size_t) ((root + third) % 12)] = 0.8;
                 v[(size_t) ((root + 7) % 12)] = 0.8;
+
+                if (kind == 2) v[(size_t) ((root + 10) % 12)] = 0.6;   // dominant seventh
+                if (kind == 3) v[(size_t) ((root + 10) % 12)] = 0.6;   // minor seventh
+                if (kind == 4) v[(size_t) ((root + 11) % 12)] = 0.6;   // major seventh
 
                 double norm = std::sqrt (std::inner_product (v.begin(), v.end(), v.begin(), 0.0));
                 for (auto& x : v) x /= norm;
@@ -121,6 +196,11 @@ namespace
         }
         return out;
     }
+
+    int rootOf (int templateIndex) { return templateIndex % 12; }
+    int kindOf (int templateIndex) { return templateIndex / 12; }
+    bool isMinorKind (int kind) { return kind == 1 || kind == 3; }
+    int seventhOf (int kind) { return kind == 0 || kind == 1 ? 0 : (kind == 2 ? 1 : (kind == 3 ? 2 : 3)); }
 }
 
 const char* chordRootName (int root)
@@ -142,7 +222,8 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
         for (size_t i = 0; i < mono.size() && i < channels[1].size(); ++i)
             mono[i] = 0.5f * (mono[i] + channels[1][i]);
 
-    auto frames = chroma (mono, sampleRate);
+    const double tuning = estimateTuning (mono, sampleRate);
+    auto frames = chroma (mono, sampleRate, tuning);
     if (frames.empty())
         return {};
 
@@ -162,11 +243,15 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
 
     const auto tmpl = makeTemplates();
 
-    std::vector<std::array<double, 24>> obs ((size_t) beats);
+    // one profile per beat, then a median over three beats so a single blurred
+    // beat cannot pull the reading off
+    std::vector<std::array<double, 12>> perBeat ((size_t) beats);
+    std::vector<std::array<double, 12>> bassBeat ((size_t) beats);
+
     for (int b = 0; b < beats; ++b)
     {
-        std::array<double, 12> mean {};
-        mean.fill (0.0);
+        perBeat[(size_t) b].fill (0.0);
+        bassBeat[(size_t) b].fill (0.0);
 
         const int from = std::min ((int) frames.size() - 1,
                                    (int) std::llround (b * beatSeconds / frameSeconds));
@@ -174,15 +259,51 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
                                  (int) std::llround ((b + 1) * beatSeconds / frameSeconds));
 
         for (int f = from; f < to; ++f)
-            for (int p = 0; p < 12; ++p) mean[(size_t) p] += frames[(size_t) f][(size_t) p];
+            for (int p = 0; p < 12; ++p)
+            {
+                perBeat[(size_t) b][(size_t) p] += frames[(size_t) f].all[(size_t) p];
+                bassBeat[(size_t) b][(size_t) p] += frames[(size_t) f].bass[(size_t) p];
+            }
 
         const double span = (double) std::max (1, to - from);
-        for (auto& v : mean) v /= span;
+        for (int p = 0; p < 12; ++p)
+        {
+            perBeat[(size_t) b][(size_t) p] /= span;
+            bassBeat[(size_t) b][(size_t) p] /= span;
+        }
+    }
+
+    std::vector<std::array<double, templates>> obs ((size_t) beats);
+    for (int b = 0; b < beats; ++b)
+    {
+        std::array<double, 12> mean {};
+        mean.fill (0.0);
+
+        for (int k = -1; k <= 1; ++k)
+        {
+            const int at = b + k;
+            if (at < 0 || at >= beats) continue;
+            for (int p = 0; p < 12; ++p) mean[(size_t) p] += perBeat[(size_t) at][(size_t) p] / 3.0;
+        }
 
         for (int t = 0; t < templates; ++t)
         {
             double s = 0.0;
             for (int p = 0; p < 12; ++p) s += tmpl[(size_t) t][(size_t) p] * mean[(size_t) p];
+
+            // the bass names the root, so a template whose root is down there wins
+            const int root = rootOf (t);
+            s += 0.35 * bassBeat[(size_t) b][(size_t) root];
+
+            // a seventh only counts if the seventh is actually sounding: without
+            // this every plain triad is read as its own maj7
+            const int kind = kindOf (t);
+            if (kind >= 2)
+            {
+                const int pc = (root + (kind == 4 ? 11 : 10)) % 12;
+                s *= 0.5 + 0.5 * std::clamp (mean[(size_t) pc] * 3.0, 0.0, 1.0);
+            }
+
             obs[(size_t) b][(size_t) t] = s;
         }
 
@@ -204,8 +325,8 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
     const double logSelf = 0.0;
     const double logMove = -movePenalty;
 
-    std::vector<std::array<double, 24>> score ((size_t) beats);
-    std::vector<std::array<int, 24>> back ((size_t) beats);
+    std::vector<std::array<double, templates>> score ((size_t) beats);
+    std::vector<std::array<int, templates>> back ((size_t) beats);
 
     for (int t = 0; t < templates; ++t) score[0][(size_t) t] = obs[0][(size_t) t];
 
@@ -244,15 +365,18 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
     for (int b = 0; b < beats; ++b)
     {
         const int t = path[(size_t) b];
-        const int root = t / 2;
-        const bool minor = (t % 2) == 1;
+        const int root = rootOf (t);
+        const int kind = kindOf (t);
+        const bool minor = isMinorKind (kind);
+        const int seventh = seventhOf (kind);
         const double start = b * beatSeconds;
         const double end = start + beatSeconds;
 
-        if (! out.empty() && out.back().root == root && out.back().minor == minor)
+        if (! out.empty() && out.back().root == root && out.back().minor == minor
+            && out.back().seventh == seventh)
             out.back().end = end;
         else
-            out.push_back ({ root, minor, start, end });
+            out.push_back ({ root, minor, seventh, start, end });
     }
 
     return out;

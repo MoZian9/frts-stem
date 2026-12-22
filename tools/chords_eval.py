@@ -264,6 +264,14 @@ def main():
             name, a, b = line.split()
             got.append((name, float(a), float(b)))
 
+        def core(name):
+            # the labels come from the MIDI as triads, so a seventh the detector
+            # adds is scored on its triad core rather than as a wrong chord
+            for suffix in ('maj7', 'm7', '7'):
+                if name.endswith(suffix):
+                    return name[:-len(suffix)]
+            return name
+
         def at(segments, t):
             for name, a, b in segments:
                 if a <= t < b:
@@ -277,7 +285,7 @@ def main():
             if want is None:
                 continue
             seen += 1
-            if at(got, b * beat_s) == label_name(*want):
+            if core(at(got, b * beat_s)) == label_name(*want):
                 ok += 1
 
         hits += ok

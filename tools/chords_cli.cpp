@@ -139,7 +139,11 @@ int main (int argc, char** argv)
 
     const double bpm = std::atof (argv[2]);
     for (const auto& c : frts::detectChords (wav.channels, wav.rate, bpm))
-        std::printf ("%s%s %.3f %.3f\n", frts::chordRootName (c.root), c.minor ? "m" : "", c.start, c.end);
+    {
+        const char* seventh = c.seventh == 1 ? "7" : (c.seventh == 2 ? "m7" : (c.seventh == 3 ? "maj7" : ""));
+        std::printf ("%s%s%s %.3f %.3f\n", frts::chordRootName (c.root),
+                     c.minor ? "m" : "", seventh, c.start, c.end);
+    }
 
     return 0;
 }

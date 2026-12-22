@@ -18,6 +18,7 @@ struct ChordSegment
 {
     int root = 0;          // 0 = C, 1 = C#, ...
     bool minor = false;
+    int seventh = 0;       // 0 none, 1 dominant, 2 minor seventh, 3 major seventh
     double start = 0.0;    // seconds
     double end = 0.0;
 };
