@@ -8,6 +8,7 @@ namespace
     constexpr int pad = 14;
     constexpr int rowGap = 10;
     constexpr int dropH = 66;
+    constexpr int stemRowH = 34;
     constexpr int keyH = 48;
     constexpr int cellsH = 30;
     constexpr int tempoH = 48;
@@ -64,6 +65,26 @@ void MelodyPanel::resized()
     auto a = getLocalBounds().reduced (pad);
 
     dropArea = a.removeFromTop (dropH);
+    a.removeFromTop (rowGap);
+
+    // the stems this session produced, so a separated beat can be worked on here
+    // without going back for it
+    auto stemRow = a.removeFromTop (stemRowH);
+    stemNote = {};
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+        stemChip[i] = {};
+
+    if (proc.hasStems())
+    {
+        const int w = 96;
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+            stemChip[i] = stemRow.removeFromLeft (w).reduced (0, 3);
+    }
+    else
+    {
+        stemNote = stemRow;
+    }
+
     a.removeFromTop (rowGap);
 
     auto keyRow = a.removeFromTop (keyH);
@@ -142,6 +163,14 @@ void MelodyPanel::paint (juce::Graphics& g)
     else
     {
         text (g, ar (u8"اسحب الميلودي هنا"), info, 15.0f, t.textDim, juce::Justification::centred, false);
+    }
+
+    a.removeFromTop (rowGap);
+
+    // ---- the stem row ----
+    {
+        auto stemRow = a.removeFromTop (stemRowH);
+        paintStemRow (g, stemRow);
     }
 
     a.removeFromTop (rowGap);
@@ -283,6 +312,42 @@ void MelodyPanel::paint (juce::Graphics& g)
     }
 }
 
+void MelodyPanel::paintStemRow (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    const auto t = theme();
+
+    if (proc.hasStems())
+    {
+        const int w = 96;
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+        {
+            auto chip = r.removeFromLeft (w).reduced (0, 3);
+            const bool hot = hover == 20 + i;
+            g.setColour (hot ? t.panelAlt : t.panel);
+            g.fillRoundedRectangle (chip.toFloat(), 6.0f);
+            g.setColour (t.hair);
+            g.drawRoundedRectangle (chip.toFloat().reduced (0.5f), 6.0f, 1.0f);
+            text (g, ar (StemSeparator::stemNameAr (i)), chip, 13.0f, t.text, juce::Justification::centred, true);
+        }
+        return;
+    }
+
+    // the empty state is the first thing he sees on a fresh install, so it says
+    // what is missing rather than showing nothing
+    g.setColour (t.panel);
+    g.fillRoundedRectangle (r.toFloat(), 6.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 6.0f, 1.0f);
+
+    const bool working = proc.stemsState() == Processor::separatingStems;
+
+    const juce::String msg = working
+        ? ar (u8"\u0628\u064a\u062a\u0642\u0633\u0645 ") + juce::String (juce::roundToInt (proc.separationProgress() * 100.0f)) + "%"
+        : ar (u8"\u0645\u0641\u064a\u0634 \u062a\u0631\u0627\u0643 \u0645\u062a\u0642\u0633\u0645 \u0644\u0633\u0647");
+
+    text (g, msg, r, 12.5f, t.textDim, juce::Justification::centredLeft);
+}
+
 void MelodyPanel::mouseMove (const juce::MouseEvent& e)
 {
     const auto p = e.getPosition();
@@ -296,6 +361,9 @@ void MelodyPanel::mouseMove (const juce::MouseEvent& e)
     else if (playButton.contains (p)) h = 7;
     else if (dragOut.contains (p)) h = 8;
     else if (saveButton.contains (p)) h = 9;
+
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+        if (! stemChip[i].isEmpty() && stemChip[i].contains (p)) h = 20 + i;
 
     int k = -1;
     for (int i = 0; i < 12; ++i)
@@ -319,6 +387,14 @@ void MelodyPanel::mouseExit (const juce::MouseEvent&)
 void MelodyPanel::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.getPosition();
+
+    for (int i = 0; i < StemSeparator::numStems; ++i)
+        if (! stemChip[i].isEmpty() && stemChip[i].contains (p))
+        {
+            proc.loadMelodyFromStem (i);
+            repaint();
+            return;
+        }
 
     if (pickButton.contains (p)) { openChooser(); return; }
     if (playButton.contains (p)) { proc.toggleMelodyPlay(); repaint(); return; }
