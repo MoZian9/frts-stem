@@ -1200,8 +1200,11 @@ void Processor::analyseMelodyKey (int generation)
     if (src.getNumSamples() <= 0)
         return;
 
+    // the directory, not the separation model file: analyseWithModels looks for
+    // the three analysis models inside it, and passing a file here meant the
+    // melody's key and tempo could never be read at all
     Analysis a;
-    if (! analyseWithModels (src, rate, modelFile(), a))
+    if (! analyseWithModels (src, rate, Updater::modelsDir(), a))
         return;
 
     if (generation != melGen.load())

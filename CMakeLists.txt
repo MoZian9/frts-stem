@@ -186,6 +186,13 @@ if (FRTS_BUILD_SHOT AND WIN32)
     if (MSVC)
         target_compile_options(FRTSSHot PRIVATE /utf-8)
     endif()
+
+    # the analysis models are loaded through onnxruntime, which must sit beside the
+    # executable the same way it sits beside the plugin module
+    add_custom_command(TARGET FRTSSHot POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:FRTSSHot>"
+        COMMENT "copying onnxruntime.dll beside the snapshot tool")
 endif()
 
 # ---- the measurement front end ----------------------------------------------
