@@ -168,7 +168,16 @@ namespace
 
 juce::File Updater::dataDir()      { return appDir(); }
 juce::File Updater::stagingDir()   { return appDir().getChildFile ("updates"); }
-juce::File Updater::modelsDir()    { return appDir().getChildFile ("models"); }
+juce::File Updater::modelsDir()
+{
+    // A test can point the models somewhere else, the same way it can point the
+    // manifest somewhere else. It changes where the files are read from, not what
+    // is trusted: the model still has to be the one the installer shipped.
+    if (auto* override = std::getenv ("FRTS_MODELS_DIR"))
+        return juce::File (juce::String (override));
+
+    return appDir().getChildFile ("models");
+}
 juce::File Updater::pendingModel() { return modelsDir().getChildFile ("pending").getChildFile ("htdemucs_int8.onnx"); }
 juce::File Updater::moduleFile()   { return ownModule(); }
 juce::File Updater::updaterExe()   { return appDir().getChildFile ("bin").getChildFile ("BimboStemUpdater.exe"); }

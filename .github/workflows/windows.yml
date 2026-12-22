@@ -376,6 +376,7 @@ jobs:
         run: |
           $exe = Get-ChildItem -Recurse shot-build -Filter FRTSSHot.exe | Select-Object -First 1
           if ($null -eq $exe) { throw "the snapshot tool was not built" }
+          $env:FRTS_MODELS_DIR = Join-Path $exe.DirectoryName "models"
           & $exe.FullName "$PWD\shots"
           Get-ChildItem shots | Select-Object Name, Length
 
