@@ -149,7 +149,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
     }
 
     // theme selector: follow / dark / light
-    const int cellW = 46, cellH = 27;
+    const int cellW = 52, cellH = 27;
     int x = r.getX() + pad;
     for (int i = 0; i < 3; ++i)
     {
@@ -212,46 +212,19 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
               proc.isAnalysing() ? t.textDim : t.text, juce::Justification::centred, true);
     }
 
-    for (int i = 0; i < 3; ++i)
-    {
-        auto c = themeArea[i].toFloat().getCentre();
-        const auto col = proc.themeChoice.load() == i ? t.text : t.textDim;
-        g.setColour (col);
-        if (i == 0)
-        {
-            text (g, "A", themeArea[i].expanded (0), 11.5f, col, juce::Justification::centred, true);
-        }
-        else if (i == 1)
-        {
-            juce::Path p;
-            p.addCentredArc (c.x, c.y, 6.0f, 6.0f, 0.0f, 0.6f, 5.4f, true);
-            g.strokePath (p, juce::PathStrokeType (1.6f));
-        }
-        else
-        {
-            g.fillEllipse (c.x - 3.5f, c.y - 3.5f, 7.0f, 7.0f);
-            g.drawEllipse (c.x - 6.5f, c.y - 6.5f, 13.0f, 13.0f, 1.2f);
-        }
-    }
-
-    // the names live only under the cursor: no permanent words on the control
-    if (hoverTheme >= 0 && hoverTheme < 3)
+    // Words, not symbols: «A» and two circles read as three unknown icons in a
+    // screenshot, and this is the first control in the window.
     {
         const char* names[3] = { u8"Auto", u8"Dark", u8"Light" };
-        const auto label = ar (names[hoverTheme]);
-        const auto f = font (10.5f, true);
-        const int w = (int) f.getStringWidthFloat (label) + 16;
-        auto chip = themeArea[hoverTheme];
-        auto tip = juce::Rectangle<int> (chip.getCentreX() - w / 2, chip.getBottom() + 4, w, 20);
 
-        juce::Path tp;
-        tp.addRoundedRectangle (tip.toFloat(), 5.0f);
-        g.setColour (t.panelAlt);
-        g.fillPath (tp);
-        g.setColour (t.hair);
-        g.drawRoundedRectangle (tip.toFloat().reduced (0.5f), 5.0f, 1.0f);
-        text (g, label, tip, 10.5f, t.text, juce::Justification::centred, true);
+        for (int i = 0; i < 3; ++i)
+        {
+            const bool on = proc.themeChoice.load() == i;
+            text (g, ar (names[i]), themeArea[i], 11.0f, on ? t.text : t.textDim,
+                  juce::Justification::centred, on);
+        }
     }
+
 }
 
 void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
@@ -378,7 +351,7 @@ void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
     const auto t = theme();
     auto row = r.reduced (pad, 0).withTrimmedTop (11).withHeight (34);
 
-    text (g, ar (u8"Tabs"), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredLeft, true);
+    text (g, ar (u8""), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredLeft, true);
 
     const int tabW = 124;
     int x = row.getRight() - 4;
