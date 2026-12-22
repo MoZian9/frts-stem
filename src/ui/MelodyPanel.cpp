@@ -292,6 +292,14 @@ void MelodyPanel::paint (juce::Graphics& g)
     button (save, juce::String::fromUTF8 (u8"\u2193"), hover == 9, false);
     button (out, ar (u8"اسحب"), hover == 8, false);
 
+    // the tempo it arrived at, said once and small: one tempo on screen, and where
+    // it came from beside it
+    const double sourceBpm = proc.melodySourceBpm();
+    if (sourceBpm > 0.0)
+        text (g, ar (u8"\u0645\u0646 ") + juce::String (sourceBpm, 1),
+              juce::Rectangle<int> (up.getRight() + 8, tempo.getY(), 96, tempo.getHeight()),
+              11.5f, t.textMute, juce::Justification::centredLeft);
+
     // ---- what will play, and where the playhead is ----
     if (! waveArea.isEmpty())
     {
