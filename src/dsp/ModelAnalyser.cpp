@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <mutex>
 #include <memory>
+#include <initializer_list>
 
 namespace frts
 {
@@ -29,6 +30,89 @@ namespace
     {
         if (index < 12) return (index + 9) % 12;    // the majors start at A
         return (index + 11) % 12;                   // the minors start at B
+    }
+
+    // tempo from the beat activations themselves: autocorrelation over the lags that
+    // correspond to 50..220 BPM. Independent of peak picking, so a dropped beat
+    // moves it much less than it moves a median gap.
+    double bpmFromActivation (const std::vector<float>& logits)
+    {
+        const int n = (int) logits.size();
+        if (n < 64) return 0.0;
+
+        std::vector<double> a ((size_t) n);
+        double mean = 0.0;
+        for (int i = 0; i < n; ++i) { a[(size_t) i] = juce::jmax (0.0f, logits[(size_t) i]); mean += a[(size_t) i]; }
+        mean /= (double) n;
+        for (auto& v : a) v -= mean;
+
+        double energy = 0.0;
+        for (auto v : a) energy += v * v;
+        if (energy <= 1e-9) return 0.0;
+
+        const int minLag = (int) std::llround (fps * 60.0 / 220.0);
+        const int maxLag = (int) std::llround (fps * 60.0 / 50.0);
+
+        double best = 0.0;
+        int bestLag = 0;
+
+        for (int lag = minLag; lag <= maxLag && lag < n; ++lag)
+        {
+            double sum = 0.0;
+            for (int i = lag; i < n; ++i) sum += a[(size_t) i] * a[(size_t) (i - lag)];
+            const double r = sum / energy;
+
+            if (r > best) { best = r; bestLag = lag; }
+        }
+
+        return bestLag > 0 ? 60.0 * fps / (double) bestLag : 0.0;
+    }
+
+    // The reading that repeats wins. Every voter offers its number and its octave
+    // neighbours; the cluster with the most distinct voters takes it, and a tie
+    // goes to the level nearest the median of all the voters. Never the mean.
+    double voteTempo (const std::vector<double>& votes)
+    {
+        if (votes.empty()) return 0.0;
+        if (votes.size() == 1) return votes[0];
+
+        std::vector<double> sorted = votes;
+        std::sort (sorted.begin(), sorted.end());
+        const double centre = sorted[sorted.size() / 2];
+
+        struct Cand { double value; int votes; double distance; };
+        std::vector<Cand> cands;
+
+        for (double v : votes)
+        {
+            if (v <= 0.0) continue;
+
+            for (double k : { 0.5, 1.0, 2.0 })
+            {
+                const double folded = v * k;
+                if (folded < 40.0 || folded > 240.0) continue;
+
+                int count = 0;
+                for (double w : votes)
+                {
+                    if (w <= 0.0) continue;
+                    for (double kk : { 0.5, 1.0, 2.0 })
+                        if (std::abs (w * kk - folded) <= 0.015 * folded) { ++count; break; }
+                }
+
+                cands.push_back ({ folded, count, std::abs (folded - centre) });
+            }
+        }
+
+        if (cands.empty()) return votes[0];
+
+        std::sort (cands.begin(), cands.end(), [] (const Cand& a, const Cand& b)
+        {
+            if (a.votes != b.votes) return a.votes > b.votes;
+            return a.distance < b.distance;
+        });
+
+        return cands.front().value;
     }
 
     std::once_flag envOnce;
@@ -202,9 +286,21 @@ bool analyseWithModels (const juce::AudioBuffer<float>& mix, double sampleRate,
         const double median = gaps[gaps.size() / 2];
         if (median <= 0.0) return false;
 
-        out.bpm = 60.0 / median;
+        // ---- three tempo estimators, and the reading that repeats wins
+        std::vector<double> votes;
+        votes.push_back (60.0 / median);                       // 1. the beat grid itself
+        votes.push_back (bpmFromActivation (beatLogits));      // 2. its autocorrelation
+
+        // 3. the built-in detector on the same audio, folded to this family
+        {
+            const auto classic = frts::analyse (audio.data(), audio.size(), (double) modelRate);
+            if (classic.bpm > 0.0)
+                votes.push_back (classic.bpm);
+        }
+
+        out.bpm = voteTempo (votes);
         out.tempoConfidence = (float) juce::jlimit (0.0, 1.0, (double) beats.size() / (double) juce::jmax (1, frames) * 40.0);
-        out.valid = true;
+        out.valid = out.bpm > 0.0;
 
         try
         {
