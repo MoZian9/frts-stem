@@ -342,8 +342,14 @@ void MelodyPanel::paint (juce::Graphics& g)
     // no number
     const double sourceBpm = proc.melodySourceBpm();
     if (sourceBpm >= 20.0 && sourceBpm <= 300.0)
-        text (g, ar (u8"\u0645\u0646 ") + juce::String (sourceBpm, 1), sourceArea, 11.5f, t.textMute,
-              juce::Justification::centredLeft);
+    {
+        // the number is wrapped in left-to-right marks: in a right-to-left line the
+        // neutral dot inside «80.1» lets the reordering turn it into «1.80», which
+        // is how a correct number came out looking wrong
+        const auto lrm = juce::String::fromUTF8 (u8"\u200e");
+        text (g, ar (u8"\u0645\u0646 ") + lrm + juce::String (sourceBpm, 1) + lrm, sourceArea,
+              11.5f, t.textMute, juce::Justification::centredLeft);
+    }
 
     // ---- what will play, and where the playhead is ----
     if (! waveArea.isEmpty())
