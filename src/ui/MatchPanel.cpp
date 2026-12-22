@@ -6,7 +6,7 @@ namespace
 {
     constexpr int pad = 14;
     constexpr int rowGap = 10;
-    constexpr int cardH = 104;
+    constexpr int cardH = 132;
     constexpr int dirH = 46;
     constexpr int readH = 62;
 
@@ -52,6 +52,24 @@ void MatchPanel::resized()
         save[s] = bottom.removeFromRight (34);
         bottom.removeFromRight (6);
         dragOut[s] = bottom.removeFromRight (64);
+
+        // the stems this session produced, so the singer can be picked here
+        auto chipRow = c.removeFromBottom (26).reduced (10, 0);
+        stemNote[s] = {};
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+            stemChip[s][i] = {};
+
+        if (proc.hasStems())
+        {
+            const int w = juce::jmax (52, chipRow.getWidth() / StemSeparator::numStems);
+            for (int i = 0; i < StemSeparator::numStems; ++i)
+                stemChip[s][i] = chipRow.removeFromLeft (w).reduced (2, 0);
+        }
+        else
+        {
+            stemNote[s] = chipRow;
+        }
+
         pick[s] = c.removeFromRight (94).reduced (0, 10);
     }
 
@@ -123,6 +141,29 @@ void MatchPanel::paint (juce::Graphics& g)
         g.setColour (t.hair);
         g.drawRoundedRectangle (pickArea.toFloat().reduced (0.5f), 6.0f, 1.0f);
         text (g, ar (u8"اختار ملف"), pickArea, 13.0f, t.text, juce::Justification::centred, true);
+
+        // the stem row, or the reason there is not one
+        if (proc.hasStems())
+        {
+            for (int i = 0; i < StemSeparator::numStems; ++i)
+            {
+                auto chip = stemChip[s][i];
+                if (chip.isEmpty())
+                    continue;
+
+                const bool hot = hover == 40 + s * 4 + i;
+                g.setColour (hot ? t.panelAlt : t.panel);
+                g.fillRoundedRectangle (chip.toFloat(), 5.0f);
+                g.setColour (t.hair);
+                g.drawRoundedRectangle (chip.toFloat().reduced (0.5f), 5.0f, 1.0f);
+                text (g, ar (StemSeparator::stemNameAr (i)), chip, 11.5f, t.text, juce::Justification::centred, true);
+            }
+        }
+        else if (! stemNote[s].isEmpty())
+        {
+            text (g, ar (u8"\u0645\u0641\u064a\u0634 \u062a\u0631\u0627\u0643 \u0645\u062a\u0642\u0633\u0645 \u0644\u0633\u0647"),
+                  stemNote[s], 11.5f, t.textDim, juce::Justification::centredLeft);
+        }
 
         // the same pair in the same corner as every other output: save arrow, then drag
         auto chip = [&] (juce::Rectangle<int> r, const juce::String& label, bool hot)
@@ -254,6 +295,9 @@ void MatchPanel::mouseMove (const juce::MouseEvent& e)
     {
         if (save[s].contains (p)) h = 10 + s * 2;
         else if (dragOut[s].contains (p) && h < 10) h = 11 + s * 2;
+
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+            if (! stemChip[s][i].isEmpty() && stemChip[s][i].contains (p)) h = 40 + s * 4 + i;
     }
 
     if (h != hover)
@@ -275,6 +319,16 @@ void MatchPanel::mouseDown (const juce::MouseEvent& e)
 
     for (int s = 0; s < 2; ++s)
     {
+        for (int i = 0; i < StemSeparator::numStems; ++i)
+            if (! stemChip[s][i].isEmpty() && stemChip[s][i].contains (p))
+            {
+                const auto f = proc.stemWavFile (i);
+                if (f.existsAsFile())
+                    proc.loadMatchFile (s, f);
+                repaint();
+                return;
+            }
+
         if (pick[s].contains (p)) { openChooser (s); return; }
         if (save[s].contains (p)) { saveToDisk (s); return; }
         if (dragOut[s].contains (p)) { startDragOut (s); return; }

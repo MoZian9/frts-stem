@@ -50,6 +50,7 @@ private:
     std::unique_ptr<juce::FileChooser> saver;
 
     juce::Rectangle<int> card[2], pick[2], save[2], dragOut[2], wave[2],
+                         stemChip[2][StemSeparator::numStems], stemNote[2],
                          dirA, dirB, minus, plus, fitBar, fitBadge;
 
     int dropTarget = -1;
