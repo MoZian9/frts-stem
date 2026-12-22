@@ -796,31 +796,32 @@ void Editor::paintStems (juce::Graphics& g, juce::Rectangle<int> r)
 
 void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
 {
+    juce::ignoreUnused (r);
     updateButton = {};
     const int state = proc.updateState();
 
-    // nothing to say when he is current or a check is still running: the card
-    // carries those two states, and a banner would read like a failure
+    // nothing to say when he is current or a check is still running
     if (state == Processor::updateIdle || state == Processor::updateCurrent
         || state == Processor::updateChecking)
         return;
 
     const auto t = theme();
-    auto card = r.withSizeKeepingCentre (juce::jmin (r.getWidth() - 2 * pad, 520), 92)
-                  .withTrimmedBottom (10).withY (r.getBottom() - 102);
+
+    // The band under the header, on the left. The tab row owns the right of that
+    // band and nothing else is painted there, so this can never sit on top of a
+    // control or a waveform the way a banner over the content did.
+    auto card = juce::Rectangle<int> (pad, barH + 6, 452, jobsH - 12);
 
     juce::Path cp;
-    cp.addRoundedRectangle (card.toFloat(), 12.0f);
+    cp.addRoundedRectangle (card.toFloat(), 9.0f);
     g.setColour (t.panelAlt);
     g.fillPath (cp);
     g.setColour (t.hair);
-    g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 12.0f, 1.0f);
+    g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 9.0f, 1.0f);
 
-    auto inner = card.reduced (18, 12);
-    auto head = inner.removeFromTop (18);
-
-    g.setColour (t.accent);
-    g.fillEllipse ((float) head.getRight() - 6.0f, (float) head.getY() + 5.0f, 6.0f, 6.0f);
+    auto inner = card.reduced (12, 7);
+    auto btn = inner.removeFromRight (104).withSizeKeepingCentre (104, 26);
+    inner.removeFromRight (10);
 
     juce::String title, line, button;
     const auto v = proc.updateVersion();
@@ -828,46 +829,41 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
     switch (state)
     {
         case Processor::updateAvailable:
-            title = ar (u8"Update ready");
-            // the only note this state carries is the two halves disagreeing:
-            // "App 1.5.11 · plugin 1.5.12", which the click puts right
-            line  = proc.updateNote();
+            title  = ar (u8"Update ready");
+            line   = v.isNotEmpty() ? v : proc.updateNote();
             button = ar (u8"Update now");
             break;
         case Processor::updateDownloading:
-            title = ar (u8"Downloading");
+            title  = ar (u8"Downloading");
+            line   = v;
             break;
         case Processor::updateDownloaded:
-            title = ar (u8"Update downloaded");
-            line  = ar (u8"Install, then quit");
+            title  = ar (u8"Downloaded");
+            line   = ar (u8"Quit to install");
             button = ar (u8"Install");
             break;
         case Processor::updateInstalling:
-            title = ar (u8"Installs on quit");
-            line  = ar (u8"Quit and reopen");
+            title  = ar (u8"Installs on quit");
             button = ar (u8"OK");
             break;
         default:
-            title = ar (u8"Update failed");
-            line  = proc.updateNote().isNotEmpty() ? proc.updateNote()
-                                                   : ar (u8"Update failed");
+            title  = ar (u8"Update failed");
+            line   = proc.updateNote();
             button = ar (u8"OK");
             break;
     }
 
-    text (g, title, head.withTrimmedRight (14), 13.0f, t.text, juce::Justification::centredLeft, true);
-    if (v.isNotEmpty())
-        text (g, v, head, 9.5f, t.textMute, juce::Justification::centredLeft);
+    // the two halves on different versions is the one note this card carries
+    if (state == Processor::updateAvailable && proc.updateNote().isNotEmpty())
+        line = proc.updateNote();
 
-    inner.removeFromTop (6);
+    text (g, title, inner.removeFromTop (18), 12.5f, t.text, juce::Justification::centredLeft, true);
 
     if (state == Processor::updateDownloading)
     {
-        line = juce::String ((int) (proc.updateProgress() * 100.0f)) + "%";
-
-        auto bar = inner.removeFromTop (8);
+        auto bar = inner.removeFromTop (6);
         juce::Path bp;
-        bp.addRoundedRectangle (bar.toFloat(), 4.0f);
+        bp.addRoundedRectangle (bar.toFloat(), 3.0f);
         g.setColour (t.panel);
         g.fillPath (bp);
 
@@ -875,20 +871,18 @@ void Editor::paintUpdate (juce::Graphics& g, juce::Rectangle<int> r)
         if (p > 0.001f)
         {
             juce::Path fp;
-            fp.addRoundedRectangle (bar.toFloat().withWidth (juce::jmax (8.0f, (float) bar.getWidth() * p)), 4.0f);
+            fp.addRoundedRectangle (bar.toFloat().withWidth (juce::jmax (6.0f, (float) bar.getWidth() * p)), 3.0f);
             g.setColour (t.accent);
             g.fillPath (fp);
         }
-        inner.removeFromTop (6);
     }
-
-    if (line.isNotEmpty())
-        text (g, line, inner.removeFromTop (16), 10.5f, t.textMute, juce::Justification::centredLeft);
+    else if (line.isNotEmpty())
+    {
+        text (g, line, inner.removeFromTop (16), 10.5f, t.textMute, juce::Justification::centredLeft, true);
+    }
 
     if (button.isNotEmpty())
     {
-        auto btnRow = inner.removeFromTop (28);
-        auto btn = btnRow.removeFromRight (120).withSizeKeepingCentre (120, 28);
         const bool primary = (state == Processor::updateAvailable || state == Processor::updateDownloaded);
         g.setColour (primary ? t.accent : t.panel);
         g.fillRoundedRectangle (btn.toFloat(), 7.0f);
