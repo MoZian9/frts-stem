@@ -326,3 +326,77 @@ jobs:
           if ($installed -notlike "$env:VERSION*") { throw "the installed module reports $installed, expected $env:VERSION" }
 
           Write-Host "UPDATE ROUND TRIP OK: live feed verified, installer downloaded and hash-checked, host waited for, setup installed silently, previous build kept, $env:VERSION in place"
+
+  # Off the critical path on purpose: no job needs this one, and nothing here can
+  # stop a release. It answers one question -- did separation get worse -- with a
+  # number instead of an opinion, so a model swap has something to be measured
+  # against. The reference stems are evaluation material: they are scored on the
+  # runner and deleted with it, and they are never part of the installer.
+  separation-sdr:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the measurement front end
+        run: |
+          cmake -S . -B sdr-build -A x64 -DCMAKE_BUILD_TYPE=Release -DFRTS_BUILD_SDR_TOOL=ON
+          cmake --build sdr-build --config Release --target demucs-onnx --parallel 4
+
+      - name: Fetch the models under test
+        shell: pwsh
+        run: |
+          # Both graphs come from the same export; the sidecar beside each one is
+          # what tells the library its segment length and its stem order.
+          New-Item -ItemType Directory -Force -Path models | Out-Null
+          $models = @(
+            @{ name = "htdemucs_fp16"; sha = "96642ae30dd64e1c464765973090c3ea380f49b850b5a1f2f7c63308f306155c" },
+            @{ name = "htdemucs_int8"; sha = "2b461bd3e80690529ef75ef6bef16dbba727783e81411f7a3460ea06dcb11052" }
+          )
+          foreach ($m in $models) {
+            foreach ($ext in @("onnx", "json")) {
+              $url = "https://huggingface.co/HRSadeghi/demucs-onnx/resolve/main/$($m.name).$ext"
+              Invoke-WebRequest -Uri $url -OutFile "models\$($m.name).$ext" -UseBasicParsing
+            }
+            $got = (Get-FileHash -Algorithm SHA256 "models\$($m.name).onnx").Hash.ToLower()
+            if ($got -ne $m.sha) { throw "$($m.name).onnx does not match its published SHA-256: got $got" }
+            Write-Host "$($m.name).onnx verified, $((Get-Item "models\$($m.name).onnx").Length) bytes"
+          }
+
+      - name: Fetch the reference excerpts
+        shell: pwsh
+        run: |
+          # MUSDB18 7 second excerpts (SiSEC18-MUS, Zenodo record 3270814, CC BY 4.0
+          # as published there). Plain WAV so no decoder has to be installed.
+          $zip = "musdb18-7-wav.zip"
+          curl.exe -L --retry 3 --retry-delay 5 -o $zip "https://zenodo.org/api/records/3270814/files/MUSDB18-7-WAV.zip/content"
+          if ($LASTEXITCODE -ne 0) { throw "the reference excerpts could not be downloaded" }
+          $md5 = (Get-FileHash -Algorithm MD5 $zip).Hash.ToLower()
+          if ($md5 -ne "567eb10cdc21942bae7623b591b89283") { throw "the reference archive does not match its published MD5: got $md5" }
+          Write-Host "reference archive verified, $((Get-Item $zip).Length) bytes"
+
+      - name: Measure
+        shell: pwsh
+        run: |
+          python -m pip install --quiet numpy
+          $tool = "sdr-build\Release\demucs-onnx.exe"
+          if (!(Test-Path $tool)) { throw "the measurement front end was not built" }
+          python tools/run_sdr.py `
+            --zip musdb18-7-wav.zip `
+            --work sdr-work `
+            --tracks 8 `
+            --tool $tool `
+            --model "fp16=models\htdemucs_fp16.onnx" `
+            --model "int8=models\htdemucs_int8.onnx"
+          if ($LASTEXITCODE -ne 0) { throw "the separation measurement failed" }
+
+      - name: Report
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path sdr-work\sdr.json) {
+            Get-Content sdr-work\sdr.json
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value (Get-Content sdr-work\sdr.json -Raw)
+          } else {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The separation measurement produced no table; see the Measure step."
+          }

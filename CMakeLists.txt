@@ -119,3 +119,23 @@ target_link_libraries(FRTSStem PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+
+# ---- the measurement front end ----------------------------------------------
+# Not part of a build and not installed: the `separation-sdr` job compiles this to
+# score a model against reference stems. It is the same demucs library the plugin
+# runs, so the number it produces is about the model, not about a second
+# implementation of the pipeline. Off by default, so a release build is unchanged.
+option(FRTS_BUILD_SDR_TOOL "Build the demucs-onnx front end used to measure separation" OFF)
+if (FRTS_BUILD_SDR_TOOL AND WIN32)
+    add_executable(demucs-onnx third_party/demucs/example_main.cpp)
+    target_include_directories(demucs-onnx PRIVATE
+        third_party/demucs/include "${FRTS_ORT_DIR}/include")
+    target_link_libraries(demucs-onnx PRIVATE "${FRTS_ORT_DIR}/lib/onnxruntime.lib")
+    if (MSVC)
+        target_compile_options(demucs-onnx PRIVATE /utf-8)
+    endif()
+    add_custom_command(TARGET demucs-onnx POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:demucs-onnx>"
+        COMMENT "copying onnxruntime.dll beside the measurement front end")
+endif()
