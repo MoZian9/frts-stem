@@ -289,7 +289,7 @@ void MatchPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
 
     if (! singer.valid || ! mel.valid)
     {
-        text (g, ar (u8"No range"), r.reduced (14, 0), 12.5f, t.textDim,
+        text (g, ar (u8"No range yet"), r.reduced (14, 0), 12.5f, t.textDim,
               juce::Justification::centredLeft);
         return;
     }

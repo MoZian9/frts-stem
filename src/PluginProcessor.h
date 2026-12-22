@@ -120,7 +120,9 @@ public:
     void toggleRelativeKey();
     bool tempoCorrected() const { return tempoScale.load() != 1.0; }
     bool keyCorrected() const { return keyShift.load() != 0; }
-    bool     isAnalysing() const { return analysing.load(); }
+    // with no file there is nothing to analyse, so the window never says it is
+    // working on something that is not there
+    bool     isAnalysing() const { return analysing.load() && hasAudio(); }
 
     // theme: 0 = follow the system, 1 = dark, 2 = light
     std::atomic<int> themeChoice { 0 };

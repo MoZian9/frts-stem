@@ -918,11 +918,11 @@ void Editor::paintInfoCard (juce::Graphics& g)
     const auto t = theme();
     const auto all = getLocalBounds();
 
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillRect (all);
-
+    // No dim over the window: the panel sits under the cherry and the rest of the
+    // window stays readable, so it does not read as a screen that has stopped.
     auto card = juce::Rectangle<int> (0, 0, juce::jmin (all.getWidth() - 2 * pad, 420), 244);
     card.setPosition (all.getRight() - pad - card.getWidth(), barH + 8);
+    infoCard = card;
 
     juce::Path cp;
     cp.addRoundedRectangle (card.toFloat(), 12.0f);
@@ -1065,6 +1065,8 @@ void Editor::mouseDown (const juce::MouseEvent& e)
             infoOpen = false;
         else if (checkButton.contains (p))
             proc.requestUpdateCheck();
+        else if (! infoCard.contains (p))
+            infoOpen = false;      // a click anywhere else puts it away
         repaint();
         return;
     }

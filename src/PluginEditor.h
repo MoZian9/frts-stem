@@ -74,6 +74,7 @@ private:
     juce::File pendingFile;
     int hoverTheme = -1;
     bool infoOpen = false;
+    juce::Rectangle<int> infoCard;
     bool resetConfirm = false;
 
     int scrollY = 0;
