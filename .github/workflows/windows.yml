@@ -339,6 +339,35 @@ jobs:
   # number instead of an opinion, so a model swap has something to be measured
   # against. The reference stems are evaluation material: they are scored on the
   # runner and deleted with it, and they are never part of the installer.
+
+  # The screenshots that go to the user come from here, not from a drawing: this
+  # builds the real editor and asks JUCE to paint it.
+  window-shots:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the snapshot tool
+        run: |
+          cmake -S . -B shot-build -A x64 -DCMAKE_BUILD_TYPE=Release -DFRTS_BUILD_SHOT=ON
+          cmake --build shot-build --config Release --target FRTSSHot --parallel 4
+
+      - name: Paint the window
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse shot-build -Filter FRTSSHot.exe | Select-Object -First 1
+          if ($null -eq $exe) { throw "the snapshot tool was not built" }
+          & $exe.FullName "$PWD\shots"
+          Get-ChildItem shots | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-shots
+          path: shots
+          if-no-files-found: warn
+
   separation-sdr:
     runs-on: windows-latest
     continue-on-error: true

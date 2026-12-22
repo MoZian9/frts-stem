@@ -133,6 +133,59 @@ target_link_libraries(FRTSStem PRIVATE
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
 
+
+# ---- the window snapshot ----------------------------------------------------
+# Not shipped: the window-shots job builds this to paint the real editor into
+# PNGs, so what is shown to anyone is what the build draws rather than a drawing
+# of what it was meant to draw. Off by default.
+option(FRTS_BUILD_SHOT "Build the window snapshot tool" OFF)
+if (FRTS_BUILD_SHOT AND WIN32)
+    juce_add_console_app(FRTSSHot PRODUCT_NAME "FRTSSHot")
+
+    target_sources(FRTSSHot PRIVATE
+        tools/shot.cpp
+        src/PluginProcessor.cpp
+        src/PluginEditor.cpp
+        src/ui/MelodyPanel.cpp
+        src/ui/MatchPanel.cpp
+        src/dsp/TempoKey.cpp
+        src/dsp/ModelAnalyser.cpp
+        src/dsp/Separator.cpp
+        src/dsp/Transposer.cpp
+        src/dsp/Match.cpp
+        src/dsp/Range.cpp
+        src/dsp/OrtRuntime.cpp
+        src/update/Updater.cpp
+        ${FRTS_ED25519})
+
+    target_include_directories(FRTSSHot PRIVATE
+        src
+        third_party/demucs/include
+        third_party/ed25519
+        third_party/signalsmith-stretch
+        third_party/signalsmith-linear/include
+        "${FRTS_ORT_DIR}/include")
+
+    target_compile_definitions(FRTSSHot PRIVATE
+        ORT_API_MANUAL_INIT=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0
+        JUCE_REPORT_APP_USAGE=0
+        JUCE_STANDALONE_APPLICATION=1
+        FRTS_VERSION="${FRTS_BUILD_VERSION}")
+
+    target_link_libraries(FRTSSHot PRIVATE
+        FRTSAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_cryptography)
+
+    if (MSVC)
+        target_compile_options(FRTSSHot PRIVATE /utf-8)
+    endif()
+endif()
+
 # ---- the measurement front end ----------------------------------------------
 # Not part of a build and not installed: the `separation-sdr` job compiles this to
 # score a model against reference stems. It is the same demucs library the plugin
