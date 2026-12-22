@@ -150,6 +150,28 @@ def label_beats(notes, bpm, beats):
     return labels
 
 
+SCALES = {
+    False: {0, 2, 4, 5, 7, 9, 11},
+    True: {0, 2, 3, 5, 7, 8, 10},
+}
+
+
+def key_from_notes(notes):
+    """The key whose scale covers the most of what is played, read from the MIDI."""
+    weight = [0.0] * 12
+    for start, end, pitch in notes:
+        weight[pitch % 12] += end - start
+
+    best = (-1.0, 0, False)
+    for root in range(12):
+        for minor, scale in SCALES.items():
+            inside = sum(weight[(root + step) % 12] for step in scale)
+            if inside > best[0]:
+                best = (inside, root, minor)
+
+    return best[1], best[2]
+
+
 def label_name(root, minor):
     return NOTES[root] + ('m' if minor else '')
 
@@ -183,7 +205,7 @@ def main():
     parser.add_argument('--tracks', type=int, default=20)
     parser.add_argument('--tool', required=True)
     parser.add_argument('--record', default='4603870')
-    parser.add_argument('--variants', default='baseline,bass,tuning,median,sevenths,all')
+    parser.add_argument('--variants', default='baseline,tuning,keyed,keyed_tuning')
     parser.add_argument('--tune', type=int, default=14, help='tracks used for tuning')
     parser.add_argument('--test', type=int, default=6, help='held-back tracks, never tuned on')
     args = parser.parse_args()
@@ -265,7 +287,9 @@ def main():
 
             truth = label_beats(notes, bpm, beats)
 
-            out = subprocess.run([args.tool, str(mix), '%.3f' % bpm, variant],
+            key_root, key_minor = key_from_notes(notes)
+            out = subprocess.run([args.tool, str(mix), '%.3f' % bpm, variant,
+                                  str(key_root), '1' if key_minor else '0'],
                                  capture_output=True, text=True)
             if out.returncode != 0:
                 raise SystemExit('%s failed: %s' % (args.tool, out.stderr))
@@ -319,7 +343,9 @@ def main():
                 continue
 
             truth = label_beats(notes, bpm, beats)
-            out = subprocess.run([args.tool, str(mix), '%.3f' % bpm, variant],
+            key_root, key_minor = key_from_notes(notes)
+            out = subprocess.run([args.tool, str(mix), '%.3f' % bpm, variant,
+                                  str(key_root), '1' if key_minor else '0'],
                                  capture_output=True, text=True)
             if out.returncode != 0:
                 raise SystemExit('%s failed: %s' % (args.tool, out.stderr))

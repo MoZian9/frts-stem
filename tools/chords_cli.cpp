@@ -144,6 +144,13 @@ int main (int argc, char** argv)
     frts::ChordOptions options;
     const std::string variant = argc > 3 ? argv[3] : "all";
 
+    // the key, when the caller knows it: "keyed" variants hold the decode to it
+    if (argc > 5 && std::atoi (argv[4]) >= 0)
+    {
+        options.keyRoot = std::atoi (argv[4]);
+        options.keyMinor = std::atoi (argv[5]) != 0;
+    }
+
     options.sevenths = variant == "all" || variant == "sevenths";
     options.bass     = variant == "all" || variant == "bass";
     options.tuning   = variant == "all" || variant == "tuning";

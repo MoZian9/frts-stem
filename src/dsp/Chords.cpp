@@ -168,14 +168,42 @@ namespace
         return frames;
     }
 
-    std::vector<std::array<double, 12>> makeTemplates (bool withSevenths)
+    // The chords a key actually uses, as (semitones above the tonic, is minor).
+    // The diminished triad is left out: it is rare and it steals from the rest.
+    std::vector<std::pair<int, bool>> keyChords (bool minor)
+    {
+        if (! minor)
+            return { {0, false}, {2, true}, {4, true}, {5, false}, {7, false}, {9, true} };
+
+        return { {0, true}, {3, false}, {5, true}, {7, true}, {8, false}, {10, false} };
+    }
+
+    std::vector<std::array<double, 12>> makeTemplates (bool withSevenths, int keyRoot, bool keyMinor)
     {
         std::vector<std::array<double, 12>> out;
 
+        std::vector<std::pair<int, bool>> allowed;
+        for (int root = 0; root < 12; ++root)
+            for (int k = 0; k < 2; ++k)
+                allowed.push_back ({ root, k == 1 });
+
+        if (keyRoot >= 0)
+        {
+            allowed.clear();
+            for (const auto& c : keyChords (keyMinor))
+                allowed.push_back ({ ((keyRoot + c.first) % 12 + 12) % 12, c.second });
+        }
+
         for (int kind = 0; kind < (withSevenths ? kinds : 2); ++kind)
         {
-            for (int root = 0; root < 12; ++root)
+            for (const auto& entry : allowed)
             {
+                const int root = entry.first;
+                const bool wantMinor = entry.second;
+                const bool isMinorKind = kind == 1 || kind == 3;
+                if (wantMinor != isMinorKind)
+                    continue;
+
                 std::array<double, 12> v {};
                 v.fill (0.0);
                 v[(size_t) root] = 1.0;
@@ -194,6 +222,10 @@ namespace
                 out.push_back (v);
             }
         }
+
+        if (out.empty())
+            out.push_back ({});          // never decode over an empty set
+
         return out;
     }
 
@@ -242,7 +274,7 @@ std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& c
     if (beats <= 0)
         return {};
 
-    const auto tmpl = makeTemplates (options.sevenths);
+    const auto tmpl = makeTemplates (options.sevenths, options.keyRoot, options.keyMinor);
     const int count = (int) tmpl.size();
 
     // one profile per beat, then a median over three beats so a single blurred

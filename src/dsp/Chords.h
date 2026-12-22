@@ -33,6 +33,10 @@ struct ChordOptions
     bool bass = true;
     bool tuning = true;
     bool median = true;
+    // when the key is known the decode can be held to its chords; -1 means unknown
+    // and the whole template set is in play
+    int keyRoot = -1;
+    bool keyMinor = false;
 };
 
 std::vector<ChordSegment> detectChords (const std::vector<std::vector<float>>& channels,
