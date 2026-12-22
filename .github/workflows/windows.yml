@@ -266,9 +266,14 @@ jobs:
           $dll = "$env:LOCALAPPDATA\Programs\Common\VST3\FRTS Audio Labs\Bimbo Stem.vst3\Contents\x86_64-win\Bimbo Stem.vst3"
           $app = "$env:LOCALAPPDATA\FRTS Audio Labs\Bimbo Stem\Bimbo Stem.exe"
           if (!(Test-Path $dll)) { throw "the previous version was not installed at $dll" }
-          if (!(Test-Path $app)) { throw "the previous version installed no app at $app" }
           $before = (Get-Item $dll).VersionInfo.FileVersion
-          Write-Host "before the update: plugin $before, app $((Get-Item $app).VersionInfo.FileVersion)"
+          # 1.5.11 shipped the plugin only: the app is new in this version, so the
+          # update has to create it. Recorded here, asserted after the update.
+          if (Test-Path $app) {
+            Write-Host "before the update: plugin $before, app $((Get-Item $app).VersionInfo.FileVersion)"
+          } else {
+            Write-Host "before the update: plugin $before, no app installed"
+          }
           if ($before -like "$env:VERSION*") { throw "the version he has and this build are both $before, so the round trip would prove nothing" }
 
       - name: Serve this build behind a signed manifest
