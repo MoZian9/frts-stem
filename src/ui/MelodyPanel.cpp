@@ -138,13 +138,18 @@ void MelodyPanel::resized()
     waveArea = a;
     dragOut = tempo.removeFromRight (110);
     tempo.removeFromRight (8);
-    saveButton = tempo.removeFromRight (64);
+    saveButton = tempo.removeFromRight (56);
     tempo.removeFromRight (8);
-    playButton = tempo.removeFromRight (86);
-    tempo.removeFromRight (16);
-    bpmDown = tempo.removeFromLeft (40);
-    bpmLabel.setBounds (tempo.removeFromLeft (92).reduced (2, 6));
-    bpmUp = tempo.removeFromLeft (40);
+    playButton = tempo.removeFromRight (56);
+    tempo.removeFromRight (20);
+
+    bpmDown = tempo.removeFromLeft (38);
+    tempo.removeFromLeft (4);
+    bpmLabel.setBounds (tempo.removeFromLeft (96).reduced (2, 5));
+    tempo.removeFromLeft (4);
+    bpmUp = tempo.removeFromLeft (38);
+    tempo.removeFromLeft (8);
+    bpmSourceArea = tempo.removeFromLeft (96);
 
     pickButton = dropArea.removeFromRight (104).reduced (0, 14);
 }
@@ -278,9 +283,13 @@ void MelodyPanel::paint (juce::Graphics& g)
     auto play = tempo.removeFromRight (86);
     tempo.removeFromRight (16);
 
-    auto down = tempo.removeFromLeft (40);
-    auto bpmArea = tempo.removeFromLeft (92);
-    auto up = tempo.removeFromLeft (40);
+    auto down = tempo.removeFromLeft (38);
+    tempo.removeFromLeft (4);
+    auto bpmArea = tempo.removeFromLeft (96);
+    tempo.removeFromLeft (4);
+    auto up = tempo.removeFromLeft (38);
+    tempo.removeFromLeft (8);
+    auto sourceArea = tempo.removeFromLeft (96);
 
     button (down, "-", hover == 5, false);
     button (up, "+", hover == 6, false);
@@ -300,7 +309,7 @@ void MelodyPanel::paint (juce::Graphics& g)
     if (semisLabel.getText() != semis)
         semisLabel.setText (semis, juce::dontSendNotification);
     semisLabel.setColour (juce::Label::textColourId, proc.melodySemitones() == 0 ? t.text : t.accent);
-    semisLabel.setColour (juce::Label::backgroundColourId, t.panel);
+    semisLabel.setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
 
     button (play, proc.melodyPlaying() ? juce::String::fromUTF8 (u8"\u25a0") : juce::String::fromUTF8 (u8"\u25b6"),
             hover == 7, proc.melodyPlaying());
@@ -313,9 +322,8 @@ void MelodyPanel::paint (juce::Graphics& g)
     // it came from beside it
     const double sourceBpm = proc.melodySourceBpm();
     if (sourceBpm > 0.0)
-        text (g, ar (u8"\u0645\u0646 ") + juce::String (sourceBpm, 1),
-              juce::Rectangle<int> (up.getRight() + 8, tempo.getY(), 96, tempo.getHeight()),
-              11.5f, t.textMute, juce::Justification::centredLeft);
+        text (g, ar (u8"\u0645\u0646 ") + juce::String (sourceBpm, 1), sourceArea, 11.5f, t.textMute,
+              juce::Justification::centredLeft);
 
     // ---- what will play, and where the playhead is ----
     if (! waveArea.isEmpty())

@@ -14,6 +14,9 @@ namespace
 {
     // A short sung line, so the range strip has something real to draw instead of
     // its empty state. Sixteen-bit stereo, the same thing a dropped file would be.
+    // An arpeggio over Am F C G, one note at a time: it has a key, a lowest note
+    // and a highest note, so the window has something honest to show rather than a
+    // glide that no key detector can name.
     juce::File makeLine (const juce::File& dir, const juce::String& name,
                          double lowMidi, double highMidi, double seconds)
     {
@@ -22,14 +25,24 @@ namespace
         juce::AudioBuffer<float> buf (2, n);
         buf.clear();
 
-        double phase = 0.0;
+        const int chords[4][3] = { { 9, 0, 4 }, { 5, 9, 0 }, { 0, 4, 7 }, { 7, 11, 2 } };
+        const double noteLen = seconds / 16.0;
+        const int noteSamples = (int) (noteLen * sr);
+
         for (int i = 0; i < n; ++i)
         {
-            const double u = (double) i / (double) n;
-            const double midi = lowMidi + (highMidi - lowMidi) * u + 0.2 * std::sin (2.0 * 3.14159265 * 5.0 * i / sr);
+            const int step = i / juce::jmax (1, noteSamples);
+            const int chordIndex = (step / 4) % 4;
+            const int toneIndex = step % 3;
+            double midi = 48.0 + chords[chordIndex][toneIndex];
+            while (midi < lowMidi) midi += 12.0;
+            while (midi > highMidi) midi -= 12.0;
+
             const double hz = 440.0 * std::pow (2.0, (midi - 69.0) / 12.0);
-            phase += 2.0 * 3.14159265 * hz / sr;
-            const auto v = (float) (0.4 * std::sin (phase) + 0.15 * std::sin (2.0 * phase));
+            const double t = (double) (i % juce::jmax (1, noteSamples)) / sr;
+            const double env = std::min (1.0, std::min (t / 0.01, (noteLen - t) / 0.05));
+            const double phase = 2.0 * 3.14159265 * hz * t;
+            const auto v = (float) (env * (0.4 * std::sin (phase) + 0.12 * std::sin (2.0 * phase)));
             buf.setSample (0, i, v);
             buf.setSample (1, i, v);
         }
