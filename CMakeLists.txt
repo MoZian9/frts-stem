@@ -128,6 +128,9 @@ target_link_libraries(FRTSStem PRIVATE
 option(FRTS_BUILD_SDR_TOOL "Build the demucs-onnx front end used to measure separation" OFF)
 if (FRTS_BUILD_SDR_TOOL AND WIN32)
     add_executable(demucs-onnx third_party/demucs/example_main.cpp)
+    # the demucs headers are C++17 (nested namespaces, inline variables) and the
+    # project only sets CXX_STANDARD_REQUIRED, so the standard is named here too
+    set_target_properties(demucs-onnx PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
     target_include_directories(demucs-onnx PRIVATE
         third_party/demucs/include "${FRTS_ORT_DIR}/include")
     target_link_libraries(demucs-onnx PRIVATE "${FRTS_ORT_DIR}/lib/onnxruntime.lib")
