@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numeric>
 
+
 namespace frts
 {
 namespace
@@ -140,33 +141,93 @@ RangeInfo measureRange (const std::vector<std::vector<float>>& in, double rate)
     if (voiced == 0)
         return info;
 
-    // the ends, guarded: the bottom and top half a percent of the sung weight is
-    // dropped so a single mis-tracked frame cannot define the ceiling, and what is
-    // left is still the hard limit rather than a narrower comfortable band
+    // The ends. The ceiling keeps the light guard: a note sung once still counts,
+    // because it is a note he can reach. The floor needs more than weight, because
+    // a bass bleeding into a vocal stem sits under the singer and carries more
+    // weight than the top note does. So the floor is found by shape: if the lowest
+    // notes form their own small cluster with a gap above them, they are not him.
     const double totalWeight = std::accumulate (info.hist.begin(), info.hist.end(), 0.0);
-    // Measured on real separated vocals: half a percent let a low instrument
-    // bleeding into the vocal stem set its floor two octaves under the singer.
-    // One and a half percent is still far below the weight a sung note carries,
-    // and it is what the ends are guarded with now.
-    const double guard = totalWeight * 0.015;
+    const double guard = totalWeight * 0.005;
 
-    int low = -1, high = -1;
-    double acc = 0.0;
-    for (int i = 0; i < 128; ++i)
+    int high = -1;
     {
-        acc += info.hist[(size_t) i];
-        if (acc >= guard && info.hist[(size_t) i] > 0.0f) { low = i; break; }
+        double acc = 0.0;
+        for (int i = 127; i >= 0; --i)
+        {
+            acc += info.hist[(size_t) i];
+            if (acc >= guard && info.hist[(size_t) i] > 0.0f) { high = i; break; }
+        }
     }
 
-    acc = 0.0;
-    for (int i = 127; i >= 0; --i)
+    int low = -1;
     {
-        acc += info.hist[(size_t) i];
-        if (acc >= guard && info.hist[(size_t) i] > 0.0f) { high = i; break; }
-    }
+        // the main mass: the run of occupied notes, allowing small gaps, that
+        // carries the most weight
+        int bestFrom = -1, bestTo = -1;
+        double bestWeight = -1.0;
 
-    if (low < 0 || high < 0 || high < low)
-        return info;
+        int from = -1;
+        double weight = 0.0;
+        int lastOccupied = -1;
+
+        for (int i = 0; i < 128; ++i)
+        {
+            const bool occupied = info.hist[(size_t) i] > 0.0f;
+
+            if (occupied)
+            {
+                if (from < 0 || i - lastOccupied > 3)
+                {
+                    if (from >= 0 && weight > bestWeight)
+                    {
+                        bestWeight = weight;
+                        bestFrom = from;
+                        bestTo = lastOccupied;
+                    }
+                    from = i;
+                    weight = 0.0;
+                }
+
+                weight += info.hist[(size_t) i];
+                lastOccupied = i;
+            }
+        }
+
+        if (from >= 0 && weight > bestWeight)
+        {
+            bestWeight = weight;
+            bestFrom = from;
+            bestTo = lastOccupied;
+        }
+
+        if (bestFrom < 0)
+        {
+            low = -1;
+        }
+        else
+        {
+            low = bestFrom;
+
+            int lowestOccupied = -1;
+            for (int i = 0; i < bestFrom; ++i)
+                if (info.hist[(size_t) i] > 0.0f) { lowestOccupied = i; break; }
+
+            if (lowestOccupied >= 0)
+            {
+                const double belowWeight = std::accumulate (info.hist.begin(),
+                                                            info.hist.begin() + bestFrom, 0.0);
+                const bool closeEnough = bestFrom - lowestOccupied < 7;
+
+                // His only if it is close to the main mass, or carries real weight.
+                // A small cluster an octave under him is the bass bleeding through,
+                // and a floor that is a bass guitar is worse than no floor at all.
+                if (closeEnough && belowWeight >= totalWeight * 0.005)
+                    low = lowestOccupied;
+            }
+        }
+
+        (void) bestTo;
+    }
 
     info.lowMidi = (float) low;
     info.highMidi = (float) high;
