@@ -198,7 +198,10 @@ jobs:
           name: setup
           path: installer\Output\Bimbo-Stem-Setup-${{ env.VERSION }}.exe
 
+      # a branch build proves the code compiles and the tests pass; publishing is
+      # main's job alone, so a work in progress cannot reach the update feed
       - name: Publish release assets
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -211,6 +214,7 @@ jobs:
           gh release upload $tag "installer\Output\Bimbo-Stem-Setup-$env:VERSION.exe" "installer\Output\BimboStem-$env:VERSION.vst3" --clobber
 
       - name: Sign the update manifest
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         continue-on-error: true
         env:
@@ -226,6 +230,7 @@ jobs:
 
   update-roundtrip:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

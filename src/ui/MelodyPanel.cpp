@@ -1,0 +1,395 @@
+#include "MelodyPanel.h"
+#include "dsp/TempoKey.h"
+
+namespace frts
+{
+namespace
+{
+    constexpr int pad = 14;
+    constexpr int rowGap = 10;
+    constexpr int dropH = 66;
+    constexpr int keyH = 48;
+    constexpr int cellsH = 30;
+    constexpr int tempoH = 48;
+
+    juce::String ar (const char* utf8) { return juce::String::fromUTF8 (utf8); }
+    juce::String signedNumber (int v) { return (v > 0 ? "+" : "") + juce::String (v); }
+}
+
+MelodyPanel::MelodyPanel (Processor& p) : proc (p)
+{
+    semisLabel.setEditable (false, true, false);
+    semisLabel.setJustificationType (juce::Justification::centred);
+    semisLabel.setFont (juce::Font (22.0f, juce::Font::bold));
+    semisLabel.onTextChange = [this]
+    {
+        proc.setMelodySemitones (semisLabel.getText().getIntValue());
+        repaint();
+    };
+    addAndMakeVisible (semisLabel);
+
+    bpmLabel.setEditable (false, true, false);
+    bpmLabel.setJustificationType (juce::Justification::centred);
+    bpmLabel.setFont (juce::Font (22.0f, juce::Font::bold));
+    bpmLabel.onTextChange = [this]
+    {
+        const double v = bpmLabel.getText().getDoubleValue();
+        if (v > 1.0)
+            proc.setMelodyBpm (v);
+        repaint();
+    };
+    addAndMakeVisible (bpmLabel);
+
+    startTimerHz (12);
+}
+
+Theme MelodyPanel::theme() const
+{
+    const int choice = proc.themeChoice.load();
+    if (choice == 2) return Theme::light();
+    if (choice == 1) return Theme::dark();
+    return juce::Desktop::getInstance().isDarkModeActive() ? Theme::light() : Theme::dark();
+}
+
+void MelodyPanel::text (juce::Graphics& g, const juce::String& s, juce::Rectangle<int> r,
+                        float h, juce::Colour c, juce::Justification j, bool bold)
+{
+    g.setColour (c);
+    g.setFont (juce::Font (h, bold ? juce::Font::bold : juce::Font::plain));
+    g.drawFittedText (s, r, j, 1);
+}
+
+void MelodyPanel::resized()
+{
+    auto a = getLocalBounds().reduced (pad);
+
+    dropArea = a.removeFromTop (dropH);
+    a.removeFromTop (rowGap);
+
+    auto keyRow = a.removeFromTop (keyH);
+    // the interval control sits in the middle, the two key names either side
+    const int nameW = 96;
+    const auto fromArea = keyRow.removeFromLeft (nameW);
+    const auto toArea = keyRow.removeFromRight (nameW);
+    juce::ignoreUnused (fromArea, toArea);
+
+    auto mid = keyRow.reduced (nameW, 0);
+    const int btnW = 40, fieldW = 74;
+    minus  = mid.removeFromLeft (btnW);
+    down12 = mid.removeFromLeft (btnW + 4);
+    semisLabel.setBounds (mid.removeFromLeft (fieldW).reduced (2, 6));
+    up12   = mid.removeFromRight (btnW + 4);
+    plus   = mid.removeFromRight (btnW);
+    octaveDown = octaveUp = {};
+
+    a.removeFromTop (rowGap);
+
+    auto cells = a.removeFromTop (cellsH);
+    const int modeW = 46;
+    modeMinor = cells.removeFromRight (modeW);
+    modeMajor = cells.removeFromRight (modeW + 4);
+    cells.removeFromRight (8);
+    const int cellW = juce::jmax (18, cells.getWidth() / 12);
+    for (int i = 0; i < 12; ++i)
+        keyCell[i] = cells.removeFromLeft (cellW).reduced (1, 0);
+
+    a.removeFromTop (rowGap);
+
+    auto tempo = a.removeFromTop (tempoH);
+    dragOut = tempo.removeFromRight (110);
+    tempo.removeFromRight (8);
+    playButton = tempo.removeFromRight (86);
+    tempo.removeFromRight (16);
+    bpmDown = tempo.removeFromLeft (40);
+    bpmLabel.setBounds (tempo.removeFromLeft (92).reduced (2, 6));
+    bpmUp = tempo.removeFromLeft (40);
+
+    pickButton = dropArea.removeFromRight (104).reduced (0, 14);
+}
+
+void MelodyPanel::paint (juce::Graphics& g)
+{
+    const auto t = theme();
+
+    auto a = getLocalBounds().reduced (pad);
+
+    // ---- the melody itself ----
+    auto drop = a.removeFromTop (dropH);
+    g.setColour (dragOver ? t.accent.withAlpha (0.16f) : t.panel);
+    g.fillRoundedRectangle (drop.toFloat(), 8.0f);
+    g.setColour (dragOver ? t.accent : t.dropBorder);
+    g.drawRoundedRectangle (drop.toFloat().reduced (0.5f), 8.0f, 1.0f);
+
+    auto pick = drop.removeFromRight (104).reduced (0, 14);
+    g.setColour (t.panelAlt);
+    g.fillRoundedRectangle (pick.toFloat(), 6.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (pick.toFloat().reduced (0.5f), 6.0f, 1.0f);
+    text (g, ar (u8"اختار ملف"), pick, 14.0f, t.text, juce::Justification::centred, true);
+
+    auto info = drop.reduced (14, 0);
+    if (proc.hasMelody())
+    {
+        text (g, proc.melodyName(), info.removeFromTop (dropH / 2).withTrimmedTop (10),
+              15.0f, t.text, juce::Justification::centredLeft, true);
+        text (g, juce::String (proc.melodySeconds(), 1) + " s",
+              info, 12.0f, t.textMute, juce::Justification::centredLeft);
+    }
+    else
+    {
+        text (g, ar (u8"اسحب الميلودي هنا"), info, 15.0f, t.textDim, juce::Justification::centred, false);
+    }
+
+    a.removeFromTop (rowGap);
+
+    // ---- key: where it is, how far it moved, where it lands ----
+    auto keyRow = a.removeFromTop (keyH);
+    const auto fromArea = keyRow.removeFromLeft (96);
+    const auto toArea = keyRow.removeFromRight (96);
+
+    const int sourceRoot = proc.melodySourceRoot();
+    const int targetRoot = proc.melodyTargetRoot();
+
+    auto fullKey = [] (int root, bool minor)
+    {
+        if (root < 0)
+            return juce::String ("-");
+        return juce::String (keyName (root, minor)) + (minor ? " min" : " maj");
+    };
+
+    text (g, fullKey (sourceRoot, proc.melodySourceMinor()), fromArea, 20.0f, t.text,
+          juce::Justification::centred, true);
+    text (g, fullKey (targetRoot, proc.melodyTargetMinor()), toArea, 20.0f,
+          proc.melodySemitones() == 0 ? t.textDim : t.accent, juce::Justification::centred, true);
+
+    const auto button = [&] (juce::Rectangle<int> r, const juce::String& label, bool hot, bool on)
+    {
+        g.setColour (on ? t.accent : (hot ? t.panelAlt : t.panel));
+        g.fillRoundedRectangle (r.toFloat(), 6.0f);
+        g.setColour (on ? t.accent : t.hair);
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 6.0f, 1.0f);
+        text (g, label, r, 15.0f, on ? juce::Colours::white : t.text,
+              juce::Justification::centred, true);
+    };
+
+    auto mid = keyRow.reduced (96, 0);
+    button (minus, "-", hover == 1, false);
+    button (down12, "-12", hover == 2, false);
+    button (up12, "+12", hover == 3, false);
+    button (plus, "+", hover == 4, false);
+
+    a.removeFromTop (rowGap);
+
+    // ---- the named target key ----
+    auto cells = a.removeFromTop (cellsH);
+    auto minorCell = cells.removeFromRight (46);
+    auto majorCell = cells.removeFromRight (50);
+    cells.removeFromRight (8);
+
+    const int cellW = juce::jmax (18, cells.getWidth() / 12);
+    for (int i = 0; i < 12; ++i)
+    {
+        auto cell = cells.removeFromLeft (cellW).reduced (1, 0);
+        const bool on = targetRoot == i;
+        g.setColour (on ? t.accent : (hoverKey == i ? t.panelAlt : t.panel));
+        g.fillRoundedRectangle (cell.toFloat(), 5.0f);
+        g.setColour (on ? t.accent : t.hair);
+        g.drawRoundedRectangle (cell.toFloat().reduced (0.5f), 5.0f, 1.0f);
+        text (g, juce::String (keyName (i, false)), cell, 11.5f,
+              on ? juce::Colours::white : t.text, juce::Justification::centred, false);
+    }
+
+    button (majorCell, ar (u8"كبير"), false, ! proc.melodyTargetMinor() && targetRoot >= 0);
+    button (minorCell, ar (u8"صغير"), false, proc.melodyTargetMinor() && targetRoot >= 0);
+
+    a.removeFromTop (rowGap);
+
+    // ---- tempo ----
+    auto tempo = a.removeFromTop (tempoH);
+    auto out = tempo.removeFromRight (110);
+    tempo.removeFromRight (8);
+    auto play = tempo.removeFromRight (86);
+    tempo.removeFromRight (16);
+
+    auto down = tempo.removeFromLeft (40);
+    auto bpmArea = tempo.removeFromLeft (92);
+    auto up = tempo.removeFromLeft (40);
+
+    button (down, "-", hover == 5, false);
+    button (up, "+", hover == 6, false);
+
+    g.setColour (t.panel);
+    g.fillRoundedRectangle (bpmArea.toFloat(), 6.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (bpmArea.toFloat().reduced (0.5f), 6.0f, 1.0f);
+
+    const double bpm = proc.melodyBpm();
+    if (bpmLabel.getText() != (bpm > 0.0 ? juce::String (bpm, 1) : juce::String ("-")))
+        bpmLabel.setText (bpm > 0.0 ? juce::String (bpm, 1) : juce::String ("-"), juce::dontSendNotification);
+    bpmLabel.setColour (juce::Label::textColourId, t.text);
+    bpmLabel.setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+
+    const juce::String semis = signedNumber (proc.melodySemitones());
+    if (semisLabel.getText() != semis)
+        semisLabel.setText (semis, juce::dontSendNotification);
+    semisLabel.setColour (juce::Label::textColourId, proc.melodySemitones() == 0 ? t.text : t.accent);
+    semisLabel.setColour (juce::Label::backgroundColourId, t.panel);
+
+    button (play, proc.melodyPlaying() ? juce::String (u8"\u25a0") : juce::String (u8"\u25b6"),
+            hover == 7, proc.melodyPlaying());
+    button (out, ar (u8"اسحب للبرنامج"), hover == 8, false);
+}
+
+void MelodyPanel::mouseMove (const juce::MouseEvent& e)
+{
+    const auto p = e.getPosition();
+    int h = -1;
+    if (minus.contains (p)) h = 1;
+    else if (down12.contains (p)) h = 2;
+    else if (up12.contains (p)) h = 3;
+    else if (plus.contains (p)) h = 4;
+    else if (bpmDown.contains (p)) h = 5;
+    else if (bpmUp.contains (p)) h = 6;
+    else if (playButton.contains (p)) h = 7;
+    else if (dragOut.contains (p)) h = 8;
+
+    int k = -1;
+    for (int i = 0; i < 12; ++i)
+        if (keyCell[i].contains (p)) k = i;
+
+    if (h != hover || k != hoverKey)
+    {
+        hover = h;
+        hoverKey = k;
+        repaint();
+    }
+}
+
+void MelodyPanel::mouseExit (const juce::MouseEvent&)
+{
+    hover = -1;
+    hoverKey = -1;
+    repaint();
+}
+
+void MelodyPanel::mouseDown (const juce::MouseEvent& e)
+{
+    const auto p = e.getPosition();
+
+    if (pickButton.contains (p)) { openChooser(); return; }
+    if (playButton.contains (p)) { proc.toggleMelodyPlay(); repaint(); return; }
+    if (dragOut.contains (p)) { startDragOut(); return; }
+
+    if (minus.contains (p)) { nudge (-1); return; }
+    if (plus.contains (p)) { nudge (1); return; }
+    if (down12.contains (p)) { nudge (-12); return; }
+    if (up12.contains (p)) { nudge (12); return; }
+
+    if (bpmDown.contains (p)) { nudgeBpm (-1.0); return; }
+    if (bpmUp.contains (p)) { nudgeBpm (1.0); return; }
+
+    if (modeMajor.contains (p) || modeMinor.contains (p))
+    {
+        const int root = proc.melodyTargetRoot();
+        if (root >= 0)
+            proc.setMelodyTargetKey (root, modeMinor.contains (p));
+        repaint();
+        return;
+    }
+
+    for (int i = 0; i < 12; ++i)
+        if (keyCell[i].contains (p))
+        {
+            proc.setMelodyTargetKey (i, proc.melodyTargetMinor());
+            repaint();
+            return;
+        }
+}
+
+void MelodyPanel::nudge (int semitones)
+{
+    if (! proc.hasMelody())
+        return;
+
+    proc.setMelodySemitones (proc.melodySemitones() + semitones);
+    repaint();
+}
+
+void MelodyPanel::nudgeBpm (double delta)
+{
+    if (! proc.hasMelody())
+        return;
+
+    const double now = proc.melodyBpm();
+    proc.setMelodyBpm ((now > 0.0 ? now : proc.melodySourceBpm()) + delta);
+    repaint();
+}
+
+void MelodyPanel::openChooser()
+{
+    chooser.launchAsync (juce::FileBrowserComponent::openMode
+                         | juce::FileBrowserComponent::canSelectFiles,
+                         [this] (const juce::FileChooser& fc)
+                         {
+                             const auto f = fc.getResult();
+                             if (f.existsAsFile())
+                             {
+                                 proc.loadMelody (f);
+                                 repaint();
+                             }
+                         });
+}
+
+void MelodyPanel::startDragOut()
+{
+    if (! proc.hasMelody())
+        return;
+
+    const auto f = proc.melodyWavFile();
+    if (f.existsAsFile())
+        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, true, this);
+}
+
+bool MelodyPanel::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    if (files.isEmpty())
+        return false;
+
+    const auto ext = juce::File (files[0]).getFileExtension().toLowerCase();
+    return ext == ".wav" || ext == ".mp3" || ext == ".flac" || ext == ".aiff" || ext == ".aif";
+}
+
+void MelodyPanel::filesDropped (const juce::StringArray& files, int, int)
+{
+    dragOver = false;
+
+    if (files.isEmpty())
+        return;
+
+    const juce::File f (files[0]);
+    if (f.existsAsFile())
+        proc.loadMelody (f);
+
+    repaint();
+}
+
+void MelodyPanel::fileDragEnter (const juce::StringArray&, int, int) { dragOver = true; repaint(); }
+void MelodyPanel::fileDragExit (const juce::StringArray&) { dragOver = false; repaint(); }
+
+bool MelodyPanel::isInterestedInDragSource (const SourceDetails& d)
+{
+    return d.description.toString().startsWith ("stem:");
+}
+
+void MelodyPanel::itemDropped (const SourceDetails& d)
+{
+    const int stem = d.description.toString().fromFirstOccurrenceOf (":", false, false).getIntValue();
+    proc.loadMelodyFromStem (stem);
+    repaint();
+}
+
+void MelodyPanel::timerCallback()
+{
+    repaint();
+}
+}

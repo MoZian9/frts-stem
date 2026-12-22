@@ -134,6 +134,9 @@ Processor::~Processor()
     capturing = false;
     cancelSeparation();
 
+    melGen = melGen.load() + 1;
+    if (melWorker && melWorker->joinable()) melWorker->join();
+
     if (worker && worker->joinable())
         worker->join();
 }
@@ -405,6 +408,10 @@ void Processor::resetAll()
 
 void Processor::ensureWorkForTab (int tab)
 {
+    // the melody tab works on its own material; it never starts work on the beat
+    if (tab == 3)
+        return;
+
     if (! hasAudio())
         return;
 
@@ -876,6 +883,37 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         }
     }
 
+    // the melody section has its own transport; only one of the two ever plays
+    if (melPlaying.load())
+    {
+        const juce::ScopedTryLock sl (melLock);
+        if (sl.isLocked() && melRendered.getNumSamples() > 0)
+        {
+            const int total = melRendered.getNumSamples();
+            const int pos = (int) melPlayPos.load();
+
+            if (pos < total)
+            {
+                const int todo = juce::jmin (buffer.getNumSamples(), total - pos);
+                buffer.clear();
+
+                for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                    buffer.copyFrom (ch, 0, melRendered,
+                                     juce::jmin (ch, melRendered.getNumChannels() - 1), pos, todo);
+
+                melPlayPos = pos + todo;
+
+                if (pos + todo >= total)
+                    melPlaying = false;
+
+                return;
+            }
+        }
+
+        melPlaying = false;
+        return;
+    }
+
     // nothing is previewing: the host's audio passes through untouched
     if (! playing.load())
         return;
@@ -1113,4 +1151,314 @@ extern "C" __declspec(dllexport) int FRTSSelfTestUpdate()
 
     note ("helper started for " + m.version);
     return 0;
+
+// ---- the melody section ----------------------------------------------------
+// One melody, moved to any key and any tempo. Nothing here touches the loaded
+// beat or the stems: the two workspaces only share the models and the window.
+
+bool Processor::hasMelody() const
+{
+    const juce::ScopedLock sl (melLock);
+    return melSource.getNumSamples() > 0;
+}
+
+double Processor::melodySeconds() const
+{
+    const juce::ScopedLock sl (melLock);
+    return melRate > 0.0 ? (double) melRendered.getNumSamples() / melRate : 0.0;
+}
+
+bool Processor::loadMelody (const juce::File& file)
+{
+    if (! file.existsAsFile())
+        return false;
+
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    if (reader == nullptr || reader->lengthInSamples <= 0)
+        return false;
+
+    const double sr = reader->sampleRate > 0.0 ? reader->sampleRate : audioRate;
+    const int n = (int) juce::jmin (reader->lengthInSamples,
+                                    (juce::int64) (maxSeconds * sr));
+
+    juce::AudioBuffer<float> raw ((int) juce::jmax ((juce::uint32) 1, reader->numChannels), n);
+    reader->read (&raw, 0, n, 0, true, true);
+
+    // stereo at the host's rate, so playback never resamples and the render is the
+    // only place a ratio is applied
+    juce::AudioBuffer<float> st (2, n);
+    for (int ch = 0; ch < 2; ++ch)
+        st.copyFrom (ch, 0, raw, juce::jmin (ch, raw.getNumChannels() - 1), 0, n);
+
+    if (std::abs (sr - audioRate) > 1.0 && audioRate > 0.0)
+    {
+        const int outN = juce::jmax (1, (int) std::llround ((double) n * audioRate / sr));
+        juce::AudioBuffer<float> rs (2, outN);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            juce::LagrangeInterpolator interp;
+            interp.reset();
+            interp.process (sr / audioRate, st.getReadPointer (ch), rs.getWritePointer (ch), outN);
+        }
+        st = std::move (rs);
+    }
+
+    {
+        const juce::ScopedLock sl (melLock);
+        melSource = std::move (st);
+        melRendered.makeCopyOf (melSource);
+        melRate = audioRate > 0.0 ? audioRate : 44100.0;
+    }
+
+    melName = file.getFileName();
+    melWav = {};
+    melSourceRoot = -1;
+    melSourceMinor = false;
+    melSourceBpm = 0.0;
+    melSemitones = 0;
+    melTargetBpm = 0.0;
+    melPlaying = false;
+    melPlayPos = 0;
+
+    // a melody from disk brings no key and no tempo with it, so the same models
+    // that read the loaded beat read this too, on the worker, before the first render
+    const int gen = melGen.load() + 1;
+    melGen = gen;
+    melRendering = true;
+
+    if (melWorker && melWorker->joinable())
+        melWorker->join();
+
+    melWorker = std::make_unique<std::thread> ([this, gen]
+    {
+        analyseMelodyKey (gen);
+        renderMelodyNow (gen);
+        melRendering = false;
+    });
+
+    return true;
+}
+
+void Processor::analyseMelodyKey (int generation)
+{
+    juce::AudioBuffer<float> src;
+    double rate = 44100.0;
+    {
+        const juce::ScopedLock sl (melLock);
+        src.makeCopyOf (melSource);
+        rate = melRate;
+    }
+
+    if (src.getNumSamples() <= 0)
+        return;
+
+    Analysis a;
+    if (! analyseWithModels (src, rate, modelFile(), a))
+        return;
+
+    if (generation != melGen.load())
+        return;
+
+    melSourceRoot = a.keyIndex;
+    melSourceMinor = a.minor;
+
+    if (a.bpm > 0.0)
+    {
+        melSourceBpm = a.bpm;
+        if (melTargetBpm.load() <= 0.0)
+            melTargetBpm = a.bpm;
+    }
+}
+
+bool Processor::loadMelodyFromStem (int stemIndex)
+{
+    juce::AudioBuffer<float> buf;
+    if (! copyStem (stemIndex, buf) || buf.getNumSamples() <= 0)
+        return false;
+
+    {
+        const juce::ScopedLock sl (melLock);
+        melSource.makeCopyOf (buf);
+        melRendered.makeCopyOf (buf);
+        melRate = audioRate > 0.0 ? audioRate : 44100.0;
+    }
+
+    // a stem comes from the track that is already analysed, so its key and tempo
+    // are known without asking the models again
+    const auto a = getAnalysis();
+    melSourceRoot = a.keyIndex;
+    melSourceMinor = a.minor;
+    melSourceBpm = a.bpm;
+
+    melName = loadedName() + " " + juce::String (StemSeparator::stemName (stemIndex));
+    melWav = {};
+    melSemitones = 0;
+    melTargetBpm = a.bpm;
+    melPlaying = false;
+    melPlayPos = 0;
+
+    renderMelodyAsync();
+    return true;
+}
+
+void Processor::clearMelody()
+{
+    const juce::ScopedLock sl (melLock);
+    melSource.setSize (0, 0);
+    melRendered.setSize (0, 0);
+    melName = {};
+    melWav = {};
+    melSourceRoot = -1;
+    melSourceBpm = 0.0;
+    melSemitones = 0;
+    melTargetBpm = 0.0;
+    melPlaying = false;
+    melPlayPos = 0;
+    melGen = melGen.load() + 1;
+}
+
+void Processor::setMelodySemitones (int semitones)
+{
+    semitones = juce::jlimit (-36, 36, semitones);
+    if (semitones == melSemitones.load())
+        return;
+
+    melSemitones = semitones;
+    renderMelodyAsync();
+}
+
+int Processor::melodyTargetRoot() const
+{
+    const int root = melSourceRoot.load();
+    if (root < 0)
+        return -1;
+
+    return ((root + melSemitones.load()) % 12 + 12) % 12;
+}
+
+void Processor::setMelodyTargetKey (int root, bool minor)
+{
+    juce::ignoreUnused (minor);           // the type is what the audio carries, not a choice
+    const int from = melSourceRoot.load();
+    if (from < 0)
+        return;
+
+    setMelodySemitones (semitonesBetween (from, juce::jlimit (0, 11, root)));
+}
+
+void Processor::setMelodyBpm (double bpm)
+{
+    bpm = juce::jlimit (20.0, 300.0, bpm);
+    if (std::abs (bpm - melTargetBpm.load()) < 0.01)
+        return;
+
+    melTargetBpm = bpm;
+    renderMelodyAsync();
+}
+
+void Processor::renderMelodyAsync()
+{
+    const int gen = melGen.load() + 1;
+    melGen = gen;
+    melRendering = true;
+
+    if (melWorker && melWorker->joinable())
+        melWorker->join();                // the previous render bails out at once if stale
+
+    melWorker = std::make_unique<std::thread> ([this, gen]
+    {
+        if (gen != melGen.load())
+            return;
+
+        renderMelodyNow (gen);
+        melRendering = false;
+    });
+}
+
+void Processor::renderMelodyNow (int generation)
+{
+    juce::AudioBuffer<float> src;
+    double rate = 44100.0;
+    {
+        const juce::ScopedLock sl (melLock);
+        src.makeCopyOf (melSource);
+        rate = melRate;
+    }
+
+    const int n = src.getNumSamples();
+    if (n <= 0)
+        return;
+
+    std::vector<std::vector<float>> in (2, std::vector<float> ((size_t) n, 0.0f));
+    for (int ch = 0; ch < 2; ++ch)
+        std::copy_n (src.getReadPointer (ch), n, in[(size_t) ch].begin());
+
+    const double fromBpm = melSourceBpm.load();
+    const double toBpm = melTargetBpm.load();
+    const double speed = (fromBpm > 1.0 && toBpm > 1.0) ? toBpm / fromBpm : 1.0;
+
+    auto out = transposeMelody (in, rate, { (float) melSemitones.load(), speed });
+
+    if (out.empty() || generation != melGen.load())
+        return;
+
+    juce::AudioBuffer<float> rendered (2, (int) out[0].size());
+    for (int ch = 0; ch < 2; ++ch)
+        std::copy_n (out[(size_t) ch].begin(), out[0].size(), rendered.getWritePointer (ch));
+
+    {
+        const juce::ScopedLock sl (melLock);
+        melRendered = std::move (rendered);
+    }
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("FRTS Stem");
+    dir.createDirectory();
+
+    const auto base = juce::File::createLegalFileName (melName.upToLastOccurrenceOf (".", false, false));
+    auto f = dir.getChildFile ((base.isEmpty() ? juce::String ("melody") : base) + "_melody.wav");
+
+    juce::AudioBuffer<float> copy;
+    {
+        const juce::ScopedLock sl (melLock);
+        copy.makeCopyOf (melRendered);
+    }
+
+    writeWav (f, copy, rate);
+    melWav = f;
+}
+
+juce::File Processor::melodyWavFile()
+{
+    if (! melWav.existsAsFile())
+    {
+        if (melWorker && melWorker->joinable())
+            melWorker->join();
+
+        renderMelodyNow (melGen.load());
+    }
+
+    return melWav;
+}
+
+void Processor::toggleMelodyPlay()
+{
+    if (! hasMelody())
+        return;
+
+    if (melPlaying.load())
+    {
+        melPlaying = false;
+        return;
+    }
+
+    playing = false;              // one monitor at a time
+    melPlayPos = 0;
+    melPlaying = true;
+}
+
+double Processor::melodyPlayPosition() const
+{
+    const juce::ScopedLock sl (melLock);
+    return melRate > 0.0 ? (double) melPlayPos.load() / melRate : 0.0;
+}
 }

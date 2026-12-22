@@ -60,11 +60,17 @@ target_sources(FRTSStem PRIVATE
     src/dsp/TempoKey.cpp
     src/dsp/ModelAnalyser.cpp
     src/dsp/Separator.cpp
+    src/dsp/Transposer.cpp
     src/dsp/OrtRuntime.cpp
     src/update/Updater.cpp
     ${FRTS_ED25519})
 
-target_include_directories(FRTSStem PRIVATE src third_party/demucs/include third_party/ed25519)
+target_include_directories(FRTSStem PRIVATE
+    src
+    third_party/demucs/include
+    third_party/ed25519
+    third_party/signalsmith-stretch
+    third_party/signalsmith-linear/include)
 
 if (WIN32)
     target_include_directories(FRTSStem PRIVATE "${FRTS_ORT_DIR}/include")

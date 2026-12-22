@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "dsp/TempoKey.h"
 #include "dsp/Separator.h"
+#include "dsp/Transposer.h"
 #include "update/Updater.h"
 #include <array>
 #include <atomic>
@@ -139,6 +140,39 @@ public:
     void requestUpdateCheck();
     void dismissUpdate() { upState = updateIdle; }
 
+    // ---- the melody section ----------------------------------------------
+    // A second, independent workspace: one melody of its own, moved to any key and
+    // any tempo. It shares nothing with the separation above except the models.
+    bool loadMelody (const juce::File& file);
+    bool loadMelodyFromStem (int stemIndex);      // a stem dragged in from the window
+    void clearMelody();
+    bool hasMelody() const;
+    juce::String melodyName() const { return melName; }
+    double melodySeconds() const;
+
+    int    melodySourceRoot() const { return melSourceRoot.load(); }    // -1 until known
+    bool   melodySourceMinor() const { return melSourceMinor.load(); }
+    double melodySourceBpm() const { return melSourceBpm.load(); }
+    // the type the audio actually has: transposing moves the tonic, it does not
+    // turn a minor melody into a major one, so the readout never claims a change
+    // the transposition cannot make
+    bool   melodyTargetMinor() const { return melSourceMinor.load(); }
+
+    int  melodySemitones() const { return melSemitones.load(); }
+    void setMelodySemitones (int semitones);            // any interval, either way
+    int  melodyTargetRoot() const;                      // where the tonic has moved to
+    void setMelodyTargetKey (int root, bool minor);     // works back to the interval
+
+    double melodyBpm() const { return melTargetBpm.load(); }
+    void   setMelodyBpm (double bpm);                   // typed or nudged
+
+    bool melodyRendering() const { return melRendering.load(); }
+    juce::File melodyWavFile();                         // the rendered melody, for a drag-out
+
+    void   toggleMelodyPlay();
+    bool   melodyPlaying() const { return melPlaying.load(); }
+    double melodyPlayPosition() const;
+
     // tempo and key again, from the audio already loaded: no separation, no stems
     void reanalyse();
 
@@ -197,6 +231,27 @@ private:
     std::atomic<bool> playing { false };
     std::atomic<juce::int64> playPos { 0 };
     std::atomic<int> preview { -1 };
+
+    // melody
+    void renderMelodyAsync();
+    void renderMelodyNow (int generation);
+    void analyseMelodyKey (int generation);
+    juce::AudioBuffer<float> melSource, melRendered;
+    juce::String melName;
+    std::atomic<int> melSourceRoot { -1 };
+    std::atomic<bool> melSourceMinor { false };
+    std::atomic<double> melSourceBpm { 0.0 };
+    std::atomic<int> melSemitones { 0 };
+    std::atomic<double> melTargetBpm { 0.0 };
+    std::atomic<bool> melRendering { false };
+    std::atomic<int> melGen { 0 };
+    std::unique_ptr<std::thread> melWorker;
+    mutable juce::CriticalSection melLock;
+    std::atomic<bool> melPlaying { false };
+    std::atomic<juce::int64> melPlayPos { 0 };
+    juce::File melWav;
+    int melWavSemis = 0;
+    double melWavBpm = 0.0;
 
     Analysis analysis;
     std::atomic<double> tempoScale { 1.0 };
