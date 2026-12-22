@@ -182,8 +182,7 @@ public:
     // sound card is never sent back out of it
     bool runningStandalone() const
     {
-        return forceStandaloneForTest.load()
-               || juce::PluginHostType::getPluginLoadedAs() == juce::PluginHostType::Standalone;
+        return forceStandaloneForTest.load() || juce::JUCEApplicationBase::isStandaloneApp();
     }
 
     std::atomic<bool> forceStandaloneForTest { false };
