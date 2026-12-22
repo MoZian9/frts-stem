@@ -390,6 +390,30 @@ jobs:
 
           Write-Host "UPDATE ROUND TRIP OK: the installed build found $env:VERSION, verified its signature and hash, waited for its host to close, installed it silently, kept the previous build, and left the plugin and the app both on $env:VERSION"
 
+  # Real recordings, published chord labels, clean licence: RWC 2.0. The audio is
+  # fetched from Zenodo at run time and never kept, never committed, never in a
+  # release. Two numbers come out, tuning set and held-back set, because a number
+  # measured on tracks the method was tuned on is not a number.
+  chords-rwc:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the chord tool
+        run: |
+          cmake -S . -B chords-build -A x64 -DCMAKE_BUILD_TYPE=Release -DFRTS_BUILD_CHORD_TOOL=ON
+          cmake --build chords-build --config Release --target chords_cli --parallel 4
+
+      - name: Measure on real recordings
+        shell: pwsh
+        run: |
+          python -m pip install --quiet remotezip
+          $tool = "chords-build\Release\chords_cli.exe"
+          if (!(Test-Path $tool)) { throw "the chord tool was not built" }
+          python tools/chords_rwc.py --tool $tool --tracks 12 --tune 8 --work rwc-work --variant all
+          if ($LASTEXITCODE -ne 0) { throw "the RWC measurement failed" }
+
   # Off the critical path on purpose: no job needs this one, and nothing here can
   # stop a release. It answers one question -- did separation get worse -- with a
   # number instead of an opinion, so a model swap has something to be measured
