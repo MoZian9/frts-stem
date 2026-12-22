@@ -417,3 +417,32 @@ jobs:
           } else {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The separation measurement produced no table; see the Measure step."
           }
+
+  # Off the critical path, like the separation measurement: this one answers
+  # "how often are the chords right" on audio whose harmony is known exactly.
+  # Slakh is synthesised from MIDI, so the labels are read from the notes rather
+  # than guessed, and the reference audio is evaluation material that never ships.
+  chords-eval:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the chord tool
+        run: |
+          cmake -S . -B chords-build -A x64 -DCMAKE_BUILD_TYPE=Release -DFRTS_BUILD_CHORD_TOOL=ON
+          cmake --build chords-build --config Release --target chords_cli --parallel 4
+
+      - name: Restore the reference archive
+        uses: actions/cache@v4
+        with:
+          path: slakh-tiny.zip
+          key: slakh-tiny-4603870
+
+      - name: Measure
+        shell: pwsh
+        run: |
+          $tool = "chords-build\Release\chords_cli.exe"
+          if (!(Test-Path $tool)) { throw "the chord tool was not built" }
+          python tools/chords_eval.py --tool $tool --tracks 6 --work chords-work
+          if ($LASTEXITCODE -ne 0) { throw "the chord measurement failed" }

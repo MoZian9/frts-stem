@@ -152,3 +152,13 @@ if (FRTS_BUILD_SDR_TOOL AND WIN32)
             "${FRTS_ORT_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:demucs-onnx>"
         COMMENT "copying onnxruntime.dll beside the measurement front end")
 endif()
+
+# ---- the chord measurement --------------------------------------------------
+# Not part of a build: the chords-eval job compiles this to score the detector on
+# audio whose harmony is known from its MIDI. Same detector the plugin runs.
+option(FRTS_BUILD_CHORD_TOOL "Build the chord tool used to measure detection" OFF)
+if (FRTS_BUILD_CHORD_TOOL)
+    add_executable(chords_cli tools/chords_cli.cpp src/dsp/Chords.cpp)
+    target_include_directories(chords_cli PRIVATE src)
+    set_target_properties(chords_cli PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+endif()
