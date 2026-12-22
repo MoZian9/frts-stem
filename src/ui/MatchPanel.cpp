@@ -10,6 +10,7 @@ namespace
     constexpr int cardH = 132;
     constexpr int dirH = 46;
     constexpr int readH = 62;
+    constexpr int rangeH = 52;
 
     juce::String ar (const char* utf8) { return juce::String::fromUTF8 (utf8); }
     juce::String signedNumber (int v) { return (v > 0 ? "+" : "") + juce::String (v) + " st"; }
@@ -105,6 +106,9 @@ void MatchPanel::resized()
 
     needsCellArea = readRow.removeFromLeft (readRow.getWidth() - rowGap);
 
+    a.removeFromTop (rowGap);
+
+    rangeStrip = a.removeFromTop (rangeH);
     a.removeFromTop (rowGap);
 
     auto waves = a;
@@ -235,6 +239,9 @@ void MatchPanel::paint (juce::Graphics& g)
     button (minus, "-", false, hover == 3);
     button (plus, "+", false, hover == 4);
 
+    // ---- where the melody sits against the singer ----
+    paintRange (g, rangeStrip);
+
     // ---- the two waveforms ----
     for (int s = 0; s < 2; ++s)
     {
@@ -263,6 +270,62 @@ void MatchPanel::paint (juce::Graphics& g)
             g.fillRect (x, mid - h, bw, h * 2);
         }
     }
+}
+
+void MatchPanel::paintRange (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    if (r.isEmpty())
+        return;
+
+    const auto t = theme();
+
+    g.setColour (t.panel);
+    g.fillRoundedRectangle (r.toFloat(), 8.0f);
+    g.setColour (t.hair);
+    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 8.0f, 1.0f);
+
+    const auto singer = proc.singerRange();
+    const auto mel = proc.melodyRange();
+
+    if (! singer.valid || ! mel.valid)
+    {
+        text (g, ar (u8"\u0645\u0641\u064a\u0634 \u0645\u062f\u0649"), r.reduced (14, 0), 12.5f, t.textDim,
+              juce::Justification::centredLeft);
+        return;
+    }
+
+    // the melody as it will sound: its ends and its weight, moved by the interval
+    // applied to whichever side is the one moving
+    const int moving = proc.matchDirection();
+    const int shift = moving == Processor::matchMelody ? proc.matchSemitones (Processor::matchMelody) : 0;
+
+    const float melLow = mel.lowMidi + (float) shift;
+    const float melHigh = mel.highMidi + (float) shift;
+    const float weightLow = mel.tessituraLow + (float) shift;
+    const float weightHigh = mel.tessituraHigh + (float) shift;
+
+    float lo = juce::jmin (singer.lowMidi, melLow) - 1.0f;
+    float hi = juce::jmax (singer.highMidi, melHigh) + 1.0f;
+
+    auto bar = r.reduced (14, 0).withSizeKeepingCentre (r.getWidth() - 28, 12);
+    const auto xFor = [&] (float midi) { return bar.getX() + (int) ((midi - lo) / (hi - lo) * (float) bar.getWidth()); };
+
+    auto span = juce::Rectangle<int> (xFor (singer.lowMidi), bar.getY(),
+                                      xFor (singer.highMidi) - xFor (singer.lowMidi), bar.getHeight());
+    g.setColour (t.hair.withAlpha (0.9f));
+    g.fillRoundedRectangle (span.toFloat(), 6.0f);
+    g.setColour (t.textMute.withAlpha (0.5f));
+    g.drawRoundedRectangle (span.toFloat().reduced (0.5f), 6.0f, 1.0f);
+
+    auto ends = juce::Rectangle<int> (xFor (melLow), bar.getY() + 2,
+                                      juce::jmax (2, xFor (melHigh) - xFor (melLow)), bar.getHeight() - 4);
+    g.setColour (t.wave[0].withAlpha (0.55f));
+    g.fillRoundedRectangle (ends.toFloat(), 4.0f);
+
+    auto weight = juce::Rectangle<int> (xFor (weightLow), bar.getY() + 1,
+                                        juce::jmax (3, xFor (weightHigh) - xFor (weightLow)), bar.getHeight() - 2);
+    g.setColour (t.accent);
+    g.fillRoundedRectangle (weight.toFloat(), 5.0f);
 }
 
 void MatchPanel::mouseMove (const juce::MouseEvent& e)

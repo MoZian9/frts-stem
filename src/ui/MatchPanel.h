@@ -39,6 +39,7 @@ private:
     void saveToDisk (int side);
     void nudge (int delta);
     void takeNeeded();
+    void paintRange (juce::Graphics&, juce::Rectangle<int>);
     static void text (juce::Graphics&, const juce::String&, juce::Rectangle<int>, float,
                       juce::Colour, juce::Justification = juce::Justification::centred,
                       bool bold = false);
@@ -49,7 +50,7 @@ private:
                                 juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif", true };
     std::unique_ptr<juce::FileChooser> saver;
 
-    juce::Rectangle<int> needsCellArea, appliedCellArea, appliedValueArea;
+    juce::Rectangle<int> needsCellArea, appliedCellArea, appliedValueArea, rangeStrip;
     juce::Rectangle<int> card[2], pick[2], save[2], dragOut[2], wave[2],
                          stemChip[2][StemSeparator::numStems], stemNote[2],
                          dirA, dirB, minus, plus, fitBar, fitBadge;
