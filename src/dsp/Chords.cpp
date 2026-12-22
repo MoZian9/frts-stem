@@ -10,6 +10,9 @@ namespace frts
 {
 namespace
 {
+    // spelled out rather than M_PI, which MSVC does not define without a macro
+    constexpr double pi = 3.14159265358979323846;
+
     constexpr int fftOrder = 12;                 // 4096
     constexpr int fftSize = 1 << fftOrder;
     constexpr int hop = 1024;
@@ -30,7 +33,7 @@ namespace
 
         for (int len = 2; len <= n; len <<= 1)
         {
-            const double angle = (inverse ? 2.0 : -2.0) * M_PI / (double) len;
+            const double angle = (inverse ? 2.0 : -2.0) * pi / (double) len;
             const std::complex<float> w ((float) std::cos (angle), (float) std::sin (angle));
 
             for (int i = 0; i < n; i += len)
@@ -58,7 +61,7 @@ namespace
 
         std::vector<double> window ((size_t) fftSize);
         for (int i = 0; i < fftSize; ++i)
-            window[(size_t) i] = 0.5 - 0.5 * std::cos (2.0 * M_PI * i / (fftSize - 1));
+            window[(size_t) i] = 0.5 - 0.5 * std::cos (2.0 * pi * i / (fftSize - 1));
 
         std::vector<std::complex<float>> buf ((size_t) fftSize);
 
