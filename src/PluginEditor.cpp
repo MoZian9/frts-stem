@@ -149,7 +149,7 @@ void Editor::paintBar (juce::Graphics& g, juce::Rectangle<int> r)
     }
 
     // theme selector: follow / dark / light
-    const int cellW = 34, cellH = 27;
+    const int cellW = 46, cellH = 27;
     int x = r.getX() + pad;
     for (int i = 0; i < 3; ++i)
     {
@@ -378,7 +378,7 @@ void Editor::paintJobs (juce::Graphics& g, juce::Rectangle<int> r)
     const auto t = theme();
     auto row = r.reduced (pad, 0).withTrimmedTop (11).withHeight (34);
 
-    text (g, ar (u8"Sections"), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredLeft, true);
+    text (g, ar (u8"Tabs"), row.removeFromRight (56), 11.0f, t.textMute, juce::Justification::centredLeft, true);
 
     const int tabW = 124;
     int x = row.getRight() - 4;
