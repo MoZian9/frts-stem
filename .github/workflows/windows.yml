@@ -436,13 +436,13 @@ jobs:
       - name: Restore the reference archive
         uses: actions/cache@v4
         with:
-          path: slakh-tiny.zip
-          key: slakh-tiny-4603870
+          path: babyslakh_16k.tar.gz
+          key: babyslakh-16k-4603870
 
       - name: Measure
         shell: pwsh
         run: |
           $tool = "chords-build\Release\chords_cli.exe"
           if (!(Test-Path $tool)) { throw "the chord tool was not built" }
-          python tools/chords_eval.py --tool $tool --tracks 6 --work chords-work
+          python tools/chords_eval.py --zip babyslakh_16k.tar.gz --tool $tool --tracks 6 --work chords-work
           if ($LASTEXITCODE -ne 0) { throw "the chord measurement failed" }

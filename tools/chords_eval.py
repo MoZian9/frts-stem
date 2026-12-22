@@ -211,8 +211,15 @@ def main():
 
     work = Path(args.work)
     work.mkdir(exist_ok=True)
-    with zipfile.ZipFile(args.zip) as z:
-        z.extractall(work)
+
+    # the record ships a tar.gz, not a zip: the first run found that out the hard way
+    if args.zip.endswith(('.tar.gz', '.tgz')):
+        import tarfile
+        with tarfile.open(args.zip) as t:
+            t.extractall(work)
+    else:
+        with zipfile.ZipFile(args.zip) as z:
+            z.extractall(work)
 
     mixes = sorted(p for p in work.rglob('*.wav') if p.stem.lower() == 'mixture')
     if not mixes:
