@@ -178,6 +178,16 @@ public:
     bool   melodyPlaying() const { return melPlaying.load(); }
     double melodyPlayPosition() const;
 
+    // the standalone application is a player, not an insert: what arrives from the
+    // sound card is never sent back out of it
+    bool runningStandalone() const
+    {
+        return forceStandaloneForTest.load()
+               || juce::PluginHostType::getPluginLoadedAs() == juce::PluginHostType::Standalone;
+    }
+
+    std::atomic<bool> forceStandaloneForTest { false };
+
     // ---- matching: a vocal and a melody, either moved to the other ----------
     enum MatchSide { matchVocal = 0, matchMelody = 1 };
 

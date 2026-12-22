@@ -892,6 +892,13 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         }
     }
 
+    // nothing the sound card hands us goes back to it. In a host the input bus is
+    // the host's audio and passing it through is the point; in the standalone it is
+    // a live microphone or a loopback, and the window is a player, so it is dropped
+    // here and only what the window is playing leaves.
+    if (runningStandalone())
+        buffer.clear();
+
     // the melody section has its own transport; only one of the two ever plays
     if (melPlaying.load())
     {
