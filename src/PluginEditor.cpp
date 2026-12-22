@@ -1283,7 +1283,30 @@ void Editor::toggleRecord()
     }
     else
     {
-        proc.startCapture();
+        if (proc.hasAudio())
+        {
+            auto opts = juce::MessageBoxOptions()
+                          .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                          .withTitle (ar (u8"استبدال التراك؟"))
+                          .withMessage (ar (u8"استبدال التراك؟"))
+                          .withButton (ar (u8"امسح وحمّل"))
+                          .withButton (ar (u8"سيبه"));
+
+            juce::Component::SafePointer<Editor> safe (this);
+            juce::AlertWindow::showAsync (opts, [safe] (int result)
+            {
+                if (safe == nullptr || result != 1)
+                    return;
+
+                safe->proc.clearAll();
+                safe->proc.startCapture();
+                safe->repaint();
+            });
+        }
+        else
+        {
+            proc.startCapture();
+        }
     }
     repaint();
 }
