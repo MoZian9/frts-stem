@@ -31,13 +31,16 @@ public:
     bool isInterestedInDragSource (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
 
+    // The same path the ± buttons take, for the snapshot tool: a shot of the
+    // status line has to come from the code that writes it, not from a copy.
+    void nudge (int semitones);
+
 private:
     void timerCallback() override;
     Theme theme() const;
     void openChooser();
     void startDragOut();
     void saveToDisk();
-    void nudge (int semitones);
     void paintStemRow (juce::Graphics&, juce::Rectangle<int>);
     void paintRange (juce::Graphics&, juce::Rectangle<int>);
     juce::String keyText() const;
