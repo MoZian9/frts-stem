@@ -8,6 +8,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "PluginEditor.h"
+#include "ui/MelodyPanel.h"
 #include "PluginProcessor.h"
 
 namespace
@@ -137,10 +138,19 @@ int main (int argc, char** argv)
         }
 
         // Melody with a change applied, so the status line and its arrow are seen
-        // in pixels rather than assumed to paint.
+        // in pixels rather than assumed to paint. The press goes through the
+        // panel's own nudge, because that is what writes the line.
         {
             proc.activeTab = 1;
-            proc.setMelodySemitones (1);
+            editor.resized();
+
+            frts::MelodyPanel* panel = nullptr;
+            for (auto* child : editor.getChildren())
+                if (auto* p = dynamic_cast<frts::MelodyPanel*> (child))
+                    panel = p;
+
+            if (panel != nullptr)
+                panel->nudge (1);
 
             for (int i = 0; i < 40; ++i)
                 mm->runDispatchLoopUntil (100);
@@ -168,8 +178,14 @@ int main (int argc, char** argv)
             const auto beat = makeLine (outDir, "beat.wav", 45.0, 67.0, 8.0);
             proc.loadFile (beat);
 
-            for (int i = 0; i < 60; ++i)
+            // wait for the real reading rather than a fixed pause: a shot taken too
+            // early shows the empty cells of a window that had not been given time
+            for (int i = 0; i < 300; ++i)
+            {
                 mm->runDispatchLoopUntil (100);
+                if (proc.getAnalysis().valid)
+                    break;
+            }
 
             proc.activeTab = 0;
             editor.resized();
