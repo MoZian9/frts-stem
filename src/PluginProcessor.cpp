@@ -727,7 +727,7 @@ void Processor::stopCapture()
             audio.copyFrom (ch, 0, recBuf, ch, 0, n);
 
         audioRate = sr;
-        fileName = ar (u8"تسجيل من البرنامج");
+        fileName = juce::String ("Recording");
         truncated = false;
         analysis = Analysis();
         tempoScale = 1.0;
@@ -888,7 +888,7 @@ juce::String Processor::loadedMeta() const
     const int totalSeconds = (int) (loadedSeconds() + 0.5);
     const juce::String mmss = juce::String (totalSeconds / 60) + ":" + juce::String (totalSeconds % 60).paddedLeft ('0', 2);
     return mmss + " · " + juce::String (audioRate / 1000.0, 1) + " kHz · "
-           + (audio.getNumChannels() > 1 ? ar (u8"ستيريو") : ar (u8"مونو"));
+           + (audio.getNumChannels() > 1 ? juce::String ("Stereo") : juce::String ("Mono"));
 }
 
 double Processor::loadedSeconds() const
