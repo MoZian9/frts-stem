@@ -288,8 +288,8 @@ void Editor::paintReadouts (juce::Graphics& g, juce::Rectangle<int> r, bool big)
             g.drawRoundedRectangle (b->toFloat().reduced (0.5f), 5.0f, 1.0f);
         }
 
-        text (g, u8"×2", b1, 12.0f, t.text, juce::Justification::centred, true);
-        text (g, u8"÷2", b2, 12.0f, t.text, juce::Justification::centred, true);
+        text (g, "x2", b1, 12.0f, t.text, juce::Justification::centred, true);
+        text (g, "/2", b2, 12.0f, t.text, juce::Justification::centred, true);
     }
 
     if (a.valid)

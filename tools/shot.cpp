@@ -136,6 +136,31 @@ int main (int argc, char** argv)
             }
         }
 
+        // Melody with a change applied, so the status line and its arrow are seen
+        // in pixels rather than assumed to paint.
+        {
+            proc.activeTab = 1;
+            proc.setMelodySemitones (1);
+
+            for (int i = 0; i < 40; ++i)
+                mm->runDispatchLoopUntil (100);
+
+            editor.resized();
+
+            const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+            const auto file = outDir.getChildFile ("tab1-status.png");
+            file.deleteFile();
+
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+            {
+                png.writeImageToStream (image, *stream);
+                std::printf ("%s  %d x %d  %lld bytes\n", file.getFileName().toRawUTF8(),
+                             image.getWidth(), image.getHeight(), (long long) file.getSize());
+            }
+
+            proc.setMelodySemitones (0);
+        }
+
         // Split with a track in it: the field that says «No file loaded» when it is
         // empty has a name, a length and a clear button when it is not, and that is
         // the state he sees a second after he drops a beat on it.
