@@ -135,6 +135,31 @@ int main (int argc, char** argv)
                              image.getWidth(), image.getHeight(), (long long) file.getSize());
             }
         }
+
+        // Split with a track in it: the field that says «No file loaded» when it is
+        // empty has a name, a length and a clear button when it is not, and that is
+        // the state he sees a second after he drops a beat on it.
+        {
+            const auto beat = makeLine (outDir, "beat.wav", 45.0, 67.0, 8.0);
+            proc.loadFile (beat);
+
+            for (int i = 0; i < 60; ++i)
+                mm->runDispatchLoopUntil (100);
+
+            proc.activeTab = 0;
+            editor.resized();
+
+            const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+            const auto file = outDir.getChildFile ("tab0-loaded.png");
+            file.deleteFile();
+
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+            {
+                png.writeImageToStream (image, *stream);
+                std::printf ("%s  %d x %d  %lld bytes\n", file.getFileName().toRawUTF8(),
+                             image.getWidth(), image.getHeight(), (long long) file.getSize());
+            }
+        }
     }
 
     // The processor owns worker threads and a model runtime; letting static
