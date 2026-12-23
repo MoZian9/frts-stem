@@ -180,12 +180,18 @@ int main (int argc, char** argv)
 
             // wait for the real reading rather than a fixed pause: a shot taken too
             // early shows the empty cells of a window that had not been given time
-            for (int i = 0; i < 300; ++i)
+            int waited = 0;
+            for (; waited < 900; ++waited)
             {
                 mm->runDispatchLoopUntil (100);
                 if (proc.getAnalysis().valid)
                     break;
             }
+
+            std::printf ("loaded shot: analysis valid %d after %.1f s, bpm %.2f, key %d, analysing %d\n",
+                         (int) proc.getAnalysis().valid, waited * 0.1,
+                         proc.getAnalysis().bpm, proc.getAnalysis().keyIndex,
+                         (int) proc.isAnalysing());
 
             proc.activeTab = 0;
             editor.resized();
