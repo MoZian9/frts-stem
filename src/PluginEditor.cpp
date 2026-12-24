@@ -920,7 +920,9 @@ void Editor::paintInfoCard (juce::Graphics& g)
 
     // No dim over the window: the panel sits under the cherry and the rest of the
     // window stays readable, so it does not read as a screen that has stopped.
-    auto card = juce::Rectangle<int> (0, 0, juce::jmin (all.getWidth() - 2 * pad, 420), 244);
+    // tall enough for the mark, the row of text and the button, with the button
+    // in the flow rather than pinned to a bottom it can overflow
+    auto card = juce::Rectangle<int> (0, 0, juce::jmin (all.getWidth() - 2 * pad, 420), 302);
     card.setPosition (all.getRight() - pad - card.getWidth(), barH + 8);
     infoCard = card;
 
@@ -1002,9 +1004,10 @@ void Editor::paintInfoCard (juce::Graphics& g)
         text (g, status, inner.removeFromTop (22), 12.0f,
               state == Processor::updateFailed ? juce::Colours::orange : t.text, juce::Justification::centredLeft, true);
 
-    // the check button sits at the foot of the card; the reset is out in the
+    // the check button follows the text it belongs to; the reset is out in the
     // header where he can reach it without opening anything
-    checkButton = juce::Rectangle<int> (inner.getX(), inner.getBottom() - 40, inner.getWidth(), 38);
+    inner.removeFromTop (10);
+    checkButton = juce::Rectangle<int> (inner.getX(), inner.getY(), inner.getWidth(), 38);
     {
         juce::Path bp;
         bp.addRoundedRectangle (checkButton.toFloat(), 8.0f);
