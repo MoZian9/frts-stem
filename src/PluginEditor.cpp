@@ -961,6 +961,9 @@ void Editor::paintInfoCard (juce::Graphics& g)
         text (g, ar (u8"Back"), backButton, 12.0f, t.text, juce::Justification::centred, true);
     }
 
+    // the row the Back button took, before anything else is written on top of it
+    inner.removeFromTop (24 + 10);
+
     text (g, ar (u8"Version ") + "v" + juce::String (Processor::version),
          inner.removeFromTop (20), 13.0f, t.textDim, juce::Justification::centredLeft);
     text (g, ar (u8"VST3 · 64-bit"),
