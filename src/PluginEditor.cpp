@@ -941,13 +941,15 @@ void Editor::paintInfoCard (juce::Graphics& g)
     // written beside them and nothing under them
     if (cherries.isValid())
     {
+        // the mark at its own size, with the band around it only as tall as it is:
+        // the rule sits just under the cherries and Back follows the rule
         const int h = 58;
         juce::Rectangle<float> m (0.0f, 0.0f, 0.0f, (float) h);
         m.setWidth (h * (float) cherries.getWidth() / (float) cherries.getHeight());
         m.setX ((float) inner.getRight() - m.getWidth());
-        m.setY ((float) inner.getY());
+        m.setY ((float) inner.getY() - 10.0f);
         g.drawImage (cherries, m);
-        inner.removeFromTop (h + 10);
+        inner.removeFromTop (h - 10 + 6);
     }
 
     g.setColour (t.hair);
