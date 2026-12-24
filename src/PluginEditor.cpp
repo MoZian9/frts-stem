@@ -922,8 +922,10 @@ void Editor::paintInfoCard (juce::Graphics& g)
     // window stays readable, so it does not read as a screen that has stopped.
     // tall enough for the mark, the row of text and the button, with the button
     // in the flow rather than pinned to a bottom it can overflow
-    auto card = juce::Rectangle<int> (0, 0, juce::jmin (all.getWidth() - 2 * pad, 420), 302);
-    card.setPosition (all.getRight() - pad - card.getWidth(), barH + 8);
+    // Below the band that carries the tabs: the panel is a popover over the
+    // content, and it must not hide the three tabs he navigates with.
+    auto card = juce::Rectangle<int> (0, 0, juce::jmin (all.getWidth() - 2 * pad, 420), 286);
+    card.setPosition (all.getRight() - pad - card.getWidth(), barH + jobsH + 6);
     infoCard = card;
 
     juce::Path cp;
