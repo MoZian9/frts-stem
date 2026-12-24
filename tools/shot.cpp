@@ -174,6 +174,26 @@ int main (int argc, char** argv)
             }
         }
 
+        // The panel behind the cherry, open: it must not dim the window and must
+        // not sit on top of the cards.
+        {
+            editor.setInfoOpenForTest (true);
+            editor.resized();
+
+            const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+            const auto file = outDir.getChildFile ("info-panel.png");
+            file.deleteFile();
+
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+            {
+                png.writeImageToStream (image, *stream);
+                std::printf ("%s  %d x %d  %lld bytes\n", file.getFileName().toRawUTF8(),
+                             image.getWidth(), image.getHeight(), (long long) file.getSize());
+            }
+
+            editor.setInfoOpenForTest (false);
+        }
+
         // Melody with a change applied, so the status line and its arrow are seen
         // in pixels rather than assumed to paint. The press goes through the
         // panel's own nudge, because that is what writes the line.

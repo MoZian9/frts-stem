@@ -15,6 +15,10 @@ public:
     explicit Editor (Processor&);
     ~Editor() override = default;
 
+    // The panel behind the cherry, opened by the snapshot tool so its pixels are
+    // seen rather than assumed.
+    void setInfoOpenForTest (bool open) { infoOpen = open; repaint(); }
+
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
