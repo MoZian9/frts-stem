@@ -18,6 +18,7 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -78,8 +79,16 @@ def fetch(url, dest):
     if Path(dest).exists() and Path(dest).stat().st_size > 0:
         return
     req = urllib.request.Request(url, headers={'User-Agent': 'frts-chord-eval'})
-    with urllib.request.urlopen(req, timeout=120) as r, open(dest, 'wb') as fh:
-        fh.write(r.read())
+    last = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r, open(dest, 'wb') as fh:
+                fh.write(r.read())
+            return
+        except Exception as e:          # a blip on the annotation host is not a result
+            last = e
+            time.sleep(5 * (attempt + 1))
+    raise SystemExit('could not fetch %s: %s' % (url, last))
 
 
 def run_tool(tool, wav, bpm, variant, key=None):
